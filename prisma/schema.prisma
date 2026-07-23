@@ -5,7 +5,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  // url is now defined in prisma.config.ts
+  url      = env("DATABASE_URL")  // Add this back
 }
 
 enum Role {
