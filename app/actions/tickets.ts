@@ -52,6 +52,8 @@ function checkPermission(user: any, ticket: any, action: string) {
 // TICKET ACTIONS
 // ============================================
 
+// ... existing code ...
+
 export async function createTicketAction(formData: FormData) {
   const user = await getAuthUser();
   
@@ -104,12 +106,16 @@ export async function createTicketAction(formData: FormData) {
 
     revalidatePath('/dashboard');
     revalidatePath('/tickets');
+    
+    // ✅ Ensure we return the ticket with its ID
     return { success: true, ticket };
   } catch (error) {
     console.error('Create ticket error:', error);
     return { error: 'Failed to create ticket' };
   }
 }
+
+// ... rest of the code ...
 
 export async function updateTicketAction(ticketId: string, formData: FormData) {
   const user = await getAuthUser();

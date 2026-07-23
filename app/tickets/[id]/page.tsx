@@ -7,13 +7,14 @@ import { ArrowLeft, User, Calendar, Tag, AlertCircle } from "lucide-react";
 export default async function TicketDetailPage({
   params,
 }: {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }) {
-  // Ensure params.id exists
-  const ticketId = params?.id;
+  // ✅ Await params (it's a Promise in Next.js 16)
+  const { id: ticketId } = await params;
+
   if (!ticketId) {
     return (
-      <div className="p-6">
+      <div className="p-6 max-w-7xl mx-auto">
         <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
           Invalid ticket ID
         </div>
@@ -40,7 +41,7 @@ export default async function TicketDetailPage({
           </Link>
         </div>
         <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
-          {error.message || "Ticket not found"}
+          {error.message || "Ticket not found. It may have been deleted."}
         </div>
       </div>
     );
