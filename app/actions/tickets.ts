@@ -24,7 +24,7 @@ const updateTicketSchema = z.object({
 });
 
 // ============================================
-// AUTH HELPER - FIXED WITH AWAIT
+// AUTH HELPER
 // ============================================
 
 async function getAuthUser() {
@@ -51,8 +51,6 @@ function checkPermission(user: any, ticket: any, action: string) {
 // ============================================
 // TICKET ACTIONS
 // ============================================
-
-// ... existing code ...
 
 export async function createTicketAction(formData: FormData) {
   const user = await getAuthUser();
@@ -91,15 +89,43 @@ export async function createTicketAction(formData: FormData) {
         },
       },
       include: {
-        createdBy: true,
-        assignedTo: true,
+        createdBy: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        assignedTo: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
         comments: {
-          include: { author: true },
+          include: {
+            author: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
           orderBy: { createdAt: 'desc' },
+          take: 10,
         },
         activities: {
-          include: { user: true },
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
           orderBy: { createdAt: 'desc' },
+          take: 20,
         },
       },
     });
@@ -107,15 +133,12 @@ export async function createTicketAction(formData: FormData) {
     revalidatePath('/dashboard');
     revalidatePath('/tickets');
     
-    // ✅ Ensure we return the ticket with its ID
     return { success: true, ticket };
   } catch (error) {
     console.error('Create ticket error:', error);
     return { error: 'Failed to create ticket' };
   }
 }
-
-// ... rest of the code ...
 
 export async function updateTicketAction(ticketId: string, formData: FormData) {
   const user = await getAuthUser();
@@ -127,7 +150,22 @@ export async function updateTicketAction(ticketId: string, formData: FormData) {
   try {
     const ticket = await prisma.ticket.findUnique({
       where: { id: ticketId },
-      include: { createdBy: true, assignedTo: true },
+      include: { 
+        createdBy: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        assignedTo: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
     });
 
     if (!ticket) throw new Error('Ticket not found');
@@ -155,6 +193,11 @@ export async function updateTicketAction(ticketId: string, formData: FormData) {
       return { error: 'You can only close your own tickets' };
     }
 
+    // ✅ Employee can only CLOSE when RESOLVED
+    if (user.role === 'EMPLOYEE' && status && status !== 'CLOSED') {
+      return { error: 'You can only close resolved tickets' };
+    }
+
     const updateData: any = {};
     const activityDetails: string[] = [];
 
@@ -168,7 +211,10 @@ export async function updateTicketAction(ticketId: string, formData: FormData) {
     }
     if (assignedToId && user.role === 'MANAGER') {
       updateData.assignedToId = assignedToId;
-      const assignedUser = await prisma.user.findUnique({ where: { id: assignedToId } });
+      const assignedUser = await prisma.user.findUnique({ 
+        where: { id: assignedToId },
+        select: { id: true, name: true, email: true },
+      });
       activityDetails.push(`Assigned to ${assignedUser?.name || 'unknown'}`);
     }
 
@@ -185,15 +231,43 @@ export async function updateTicketAction(ticketId: string, formData: FormData) {
         },
       },
       include: {
-        createdBy: true,
-        assignedTo: true,
+        createdBy: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        assignedTo: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
         comments: {
-          include: { author: true },
+          include: {
+            author: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
           orderBy: { createdAt: 'desc' },
+          take: 10,
         },
         activities: {
-          include: { user: true },
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
           orderBy: { createdAt: 'desc' },
+          take: 20,
         },
       },
     });
@@ -219,6 +293,7 @@ export async function addCommentAction(ticketId: string, formData: FormData) {
   try {
     const ticket = await prisma.ticket.findUnique({
       where: { id: ticketId },
+      select: { id: true, createdById: true },
     });
 
     if (!ticket) throw new Error('Ticket not found');
@@ -235,7 +310,12 @@ export async function addCommentAction(ticketId: string, formData: FormData) {
         authorId: user.id,
       },
       include: {
-        author: true,
+        author: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
       },
     });
 
@@ -282,15 +362,43 @@ export async function getTickets(filters?: any) {
     const tickets = await prisma.ticket.findMany({
       where,
       include: {
-        createdBy: true,
-        assignedTo: true,
+        createdBy: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        assignedTo: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
         comments: {
-          include: { author: true },
+          include: {
+            author: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
           orderBy: { createdAt: 'desc' },
+          take: 10,
         },
         activities: {
-          include: { user: true },
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
           orderBy: { createdAt: 'desc' },
+          take: 20,
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -310,14 +418,40 @@ export async function getTicketById(ticketId: string) {
     const ticket = await prisma.ticket.findUnique({
       where: { id: ticketId },
       include: {
-        createdBy: true,
-        assignedTo: true,
+        createdBy: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        assignedTo: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
         comments: {
-          include: { author: true },
+          include: {
+            author: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
           orderBy: { createdAt: 'desc' },
         },
         activities: {
-          include: { user: true },
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
           orderBy: { createdAt: 'desc' },
         },
       },
@@ -339,6 +473,7 @@ export async function getTicketById(ticketId: string) {
   }
 }
 
+// ✅ OPTIMIZED: Uses aggregate and groupBy instead of 8 separate count queries
 export async function getTicketStats() {
   try {
     const user = await getAuthUser();
@@ -351,26 +486,49 @@ export async function getTicketStats() {
       where.assignedToId = user.id;
     }
 
-    const [total, open, assigned, inProgress, resolved, closed, highPriority, critical] = await Promise.all([
-      prisma.ticket.count({ where }),
-      prisma.ticket.count({ where: { ...where, status: 'OPEN' } }),
-      prisma.ticket.count({ where: { ...where, status: 'ASSIGNED' } }),
-      prisma.ticket.count({ where: { ...where, status: 'IN_PROGRESS' } }),
-      prisma.ticket.count({ where: { ...where, status: 'RESOLVED' } }),
-      prisma.ticket.count({ where: { ...where, status: 'CLOSED' } }),
-      prisma.ticket.count({ where: { ...where, priority: 'HIGH' } }),
-      prisma.ticket.count({ where: { ...where, priority: 'CRITICAL' } }),
-    ]);
+    // ✅ Single query for total count
+    const totalCount = await prisma.ticket.count({ where });
+    const total = totalCount || 0;
+
+    // ✅ Single query for all status counts using groupBy
+    const statusCounts = await prisma.ticket.groupBy({
+      by: ['status'],
+      where,
+      _count: {
+        status: true,
+      },
+    });
+
+    // ✅ Single query for all priority counts using groupBy
+    const priorityCounts = await prisma.ticket.groupBy({
+      by: ['priority'],
+      where,
+      _count: {
+        priority: true,
+      },
+    });
+
+    // Build status map
+    const statusMap: Record<string, number> = {};
+    statusCounts.forEach(item => {
+      statusMap[item.status] = item._count.status || 0;
+    });
+
+    // Build priority map
+    const priorityMap: Record<string, number> = {};
+    priorityCounts.forEach(item => {
+      priorityMap[item.priority] = item._count.priority || 0;
+    });
 
     return {
       total,
-      open,
-      assigned,
-      inProgress,
-      resolved,
-      closed,
-      highPriority,
-      critical,
+      open: statusMap['OPEN'] || 0,
+      assigned: statusMap['ASSIGNED'] || 0,
+      inProgress: statusMap['IN_PROGRESS'] || 0,
+      resolved: statusMap['RESOLVED'] || 0,
+      closed: statusMap['CLOSED'] || 0,
+      highPriority: priorityMap['HIGH'] || 0,
+      critical: priorityMap['CRITICAL'] || 0,
     };
   } catch (error) {
     console.error('Get ticket stats error:', error);
