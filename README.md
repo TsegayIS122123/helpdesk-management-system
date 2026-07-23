@@ -201,10 +201,7 @@ helpdesk-management-system/
 │   ├── layout.tsx                 # Root layout
 │   ├── page.tsx                   # Home page
 │   └── globals.css                # Global styles
-├── components/
-│   ├── ui/                        # Reusable UI components
-│   ├── forms/                     # Form components
-│   ├── layouts/                   # Layout components
+├── components/                  
 │   ├── tickets/                   # Ticket-specific components
 │   └── dashboard/                 # Dashboard components
 ├── lib/

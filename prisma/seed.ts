@@ -1,4 +1,3 @@
-// prisma/seed.ts
 import { PrismaClient, Role, Priority, Status, Category } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 
@@ -28,7 +27,7 @@ const seedData = {
     },
     {
       title: 'Printer not working on 3rd floor',
-      description: 'The HP LaserJet on the 3rd floor is showing a paper jam error even after clearing the jam. Need technical support.',
+      description: 'The HP LaserJet on the 3rd floor is showing a paper jam error even after clearing the jam.',
       category: Category.FACILITIES,
       priority: Priority.MEDIUM,
       status: Status.ASSIGNED,
@@ -42,7 +41,7 @@ const seedData = {
     },
     {
       title: 'Employee onboarding documents missing',
-      description: 'New hire Emma Wilson is missing onboarding documents for benefits enrollment. Need HR assistance.',
+      description: 'New hire Emma Wilson is missing onboarding documents for benefits enrollment.',
       category: Category.HR,
       priority: Priority.MEDIUM,
       status: Status.OPEN,
@@ -56,7 +55,7 @@ const seedData = {
     },
     {
       title: 'Software license renewal needed',
-      description: 'Adobe Creative Cloud licenses for the design team are expiring next month. Need to renew.',
+      description: 'Adobe Creative Cloud licenses for the design team are expiring next month.',
       category: Category.IT_SUPPORT,
       priority: Priority.MEDIUM,
       status: Status.ASSIGNED,
@@ -70,7 +69,7 @@ const seedData = {
     },
     {
       title: 'Payroll discrepancy for November',
-      description: 'My November paycheck seems to be missing the overtime hours I worked. Need HR to investigate.',
+      description: 'My November paycheck seems to be missing the overtime hours I worked.',
       category: Category.HR,
       priority: Priority.HIGH,
       status: Status.IN_PROGRESS,
@@ -105,7 +104,7 @@ const seedData = {
     },
     {
       title: 'Office supply order not delivered',
-      description: 'The stationery order placed last week hasn\'t arrived yet. Running out of basic supplies.',
+      description: 'The stationery order placed last week hasn\'t arrived yet.',
       category: Category.FACILITIES,
       priority: Priority.LOW,
       status: Status.CLOSED,
@@ -130,7 +129,6 @@ const seedData = {
 async function main() {
   console.log('🌱 Starting seed...')
 
-  // Clear existing data
   await prisma.activity.deleteMany({})
   await prisma.comment.deleteMany({})
   await prisma.ticket.deleteMany({})
@@ -138,7 +136,6 @@ async function main() {
 
   console.log('🧹 Cleared existing data')
 
-  // Create users
   const createdUsers = await Promise.all(
     seedData.users.map(async (userData) => {
       const hashedPassword = await bcrypt.hash(userData.password, 10)
@@ -155,17 +152,14 @@ async function main() {
 
   console.log(`👤 Created ${createdUsers.length} users`)
 
-  // Get users by role
   const managers = createdUsers.filter(u => u.role === Role.MANAGER)
   const technicals = createdUsers.filter(u => u.role === Role.TECHNICAL)
   const employees = createdUsers.filter(u => u.role === Role.EMPLOYEE)
 
-  // Create tickets with realistic assignments
   let ticketCount = 0
   for (const ticketData of seedData.tickets) {
     const creator = employees[ticketCount % employees.length]
     
-    // Sometimes assign to technical staff
     let assignedTo = null
     if (ticketData.status !== Status.OPEN) {
       assignedTo = technicals[ticketCount % technicals.length]
@@ -181,7 +175,6 @@ async function main() {
         status: ticketData.status,
         createdById: creator.id,
         assignedToId: assignedTo?.id || null,
-        // Add some activities
         activities: {
           create: {
             action: 'created',
@@ -192,7 +185,6 @@ async function main() {
       },
     })
 
-    // Add comments for some tickets
     if (ticketCount % 3 === 0 && assignedTo) {
       await prisma.comment.create({
         data: {

@@ -1,34 +1,34 @@
-'use client'
+"use client";
 
-import { Ticket } from '@prisma/client'
-import Link from 'next/link'
-import { ChevronRight } from 'lucide-react'
+import { Ticket } from "@prisma/client";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 
 interface RecentTicketsProps {
-  tickets: any[]
+  tickets: any[];
 }
 
 export default function RecentTickets({ tickets }: RecentTicketsProps) {
   const getStatusColor = (status: string) => {
     const colors = {
-      OPEN: 'bg-yellow-100 text-yellow-800',
-      ASSIGNED: 'bg-blue-100 text-blue-800',
-      IN_PROGRESS: 'bg-purple-100 text-purple-800',
-      RESOLVED: 'bg-green-100 text-green-800',
-      CLOSED: 'bg-gray-100 text-gray-800',
-    }
-    return colors[status as keyof typeof colors] || 'bg-gray-100 text-gray-800'
-  }
+      OPEN: "bg-yellow-100 text-yellow-800",
+      ASSIGNED: "bg-blue-100 text-blue-800",
+      IN_PROGRESS: "bg-purple-100 text-purple-800",
+      RESOLVED: "bg-green-100 text-green-800",
+      CLOSED: "bg-gray-100 text-gray-800",
+    };
+    return colors[status as keyof typeof colors] || "bg-gray-100 text-gray-800";
+  };
 
   const getPriorityColor = (priority: string) => {
     const colors = {
-      LOW: 'text-gray-500',
-      MEDIUM: 'text-yellow-500',
-      HIGH: 'text-orange-500',
-      CRITICAL: 'text-red-500',
-    }
-    return colors[priority as keyof typeof colors] || 'text-gray-500'
-  }
+      LOW: "text-gray-500",
+      MEDIUM: "text-yellow-500",
+      HIGH: "text-orange-500",
+      CRITICAL: "text-red-500",
+    };
+    return colors[priority as keyof typeof colors] || "text-gray-500";
+  };
 
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-6 col-span-2">
@@ -57,10 +57,14 @@ export default function RecentTickets({ tickets }: RecentTicketsProps) {
                     <span className="text-sm font-medium text-gray-900">
                       {ticket.ticketId}
                     </span>
-                    <span className={`px-2 py-0.5 text-xs rounded-full ${getStatusColor(ticket.status)}`}>
-                      {ticket.status.replace('_', ' ')}
+                    <span
+                      className={`px-2 py-0.5 text-xs rounded-full ${getStatusColor(ticket.status)}`}
+                    >
+                      {ticket.status.replace("_", " ")}
                     </span>
-                    <span className={`text-xs font-medium ${getPriorityColor(ticket.priority)}`}>
+                    <span
+                      className={`text-xs font-medium ${getPriorityColor(ticket.priority)}`}
+                    >
                       ● {ticket.priority}
                     </span>
                   </div>
@@ -69,7 +73,9 @@ export default function RecentTickets({ tickets }: RecentTicketsProps) {
                   </p>
                   <div className="flex items-center space-x-4 mt-1 text-xs text-gray-500">
                     <span>Created by: {ticket.createdBy.name}</span>
-                    <span>{new Date(ticket.createdAt).toLocaleDateString()}</span>
+                    <span>
+                      {new Date(ticket.createdAt).toLocaleDateString()}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -78,5 +84,5 @@ export default function RecentTickets({ tickets }: RecentTicketsProps) {
         )}
       </div>
     </div>
-  )
+  );
 }
