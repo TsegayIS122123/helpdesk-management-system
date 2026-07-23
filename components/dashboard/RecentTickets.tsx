@@ -1,6 +1,5 @@
 "use client";
 
-import { Ticket } from "@prisma/client";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 
@@ -31,7 +30,7 @@ export default function RecentTickets({ tickets }: RecentTicketsProps) {
   };
 
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-6 col-span-2">
+    <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-6">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-lg font-semibold text-gray-800">Recent Tickets</h2>
         <Link

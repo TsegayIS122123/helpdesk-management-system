@@ -10,7 +10,10 @@ import { z } from 'zod';
 const prisma = new PrismaClient();
 const JWT_SECRET = process.env.JWT_SECRET || 'secret-key';
 
-// Validation Schemas
+// ============================================
+// VALIDATION SCHEMAS
+// ============================================
+
 const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
@@ -147,6 +150,10 @@ export async function registerAction(formData: FormData) {
   }
 }
 
+// ============================================
+// LOGOUT ACTION - ONLY DEFINED ONCE
+// ============================================
+
 export async function logoutAction() {
   const cookieStore = await cookies();
   cookieStore.delete('token');
@@ -154,10 +161,10 @@ export async function logoutAction() {
 }
 
 // ============================================
-// USER MANAGEMENT - FIXED FOR MIDDLEWARE
+// USER MANAGEMENT - FOR MIDDLEWARE
 // ============================================
 
-// ✅ For middleware: Just check if token exists
+// ✅ For middleware: Just check if token exists (no JWT verification)
 export async function isAuthenticated() {
   try {
     const cookieStore = await cookies();
@@ -168,7 +175,7 @@ export async function isAuthenticated() {
   }
 }
 
-// ✅ For Server Actions: Full verification
+// ✅ For Server Actions: Full verification with JWT
 export async function getAuthenticatedUser() {
   try {
     const cookieStore = await cookies();
@@ -192,10 +199,14 @@ export async function getAuthenticatedUser() {
   }
 }
 
-// ✅ Backward compatibility
+// ✅ Backward compatibility - uses getAuthenticatedUser
 export async function getCurrentUser() {
   return getAuthenticatedUser();
 }
+
+// ============================================
+// USER MANAGEMENT - HELPERS
+// ============================================
 
 export async function getUsersByRole(role?: string) {
   const where: any = {};
@@ -249,9 +260,4 @@ export async function requireRole(roles: string[]) {
     redirect('/auth/login');
   }
   return user;
-}
-export async function logoutAction() {
-  const cookieStore = await cookies();
-  cookieStore.delete('token');
-  redirect('/auth/login');
 }
