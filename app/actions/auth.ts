@@ -250,3 +250,8 @@ export async function requireRole(roles: string[]) {
   }
   return user;
 }
+export async function logoutAction() {
+  const cookieStore = await cookies();
+  cookieStore.delete('token');
+  redirect('/auth/login');
+}

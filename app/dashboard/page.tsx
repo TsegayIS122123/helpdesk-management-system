@@ -1,4 +1,4 @@
-import { getAuthenticatedUser } from "@/app/actions/auth";
+import { getAuthenticatedUser, logoutAction } from "@/app/actions/auth";
 import { getTickets, getTicketStats } from "@/app/actions/tickets";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -42,6 +42,7 @@ export default async function DashboardPage() {
               <span className="text-sm text-gray-600">
                 Welcome, {user.name}
               </span>
+              {/* Use a form that submits to the logout route */}
               <form action="/auth/logout" method="POST">
                 <button
                   type="submit"
