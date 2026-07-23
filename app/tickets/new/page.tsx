@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createTicketAction } from "@/app/actions/tickets";
+import { getAuthenticatedUser } from "@/app/actions/auth";
 import { ArrowLeft } from "lucide-react";
 
 const categories = ["IT_SUPPORT", "FACILITIES", "HR", "OTHER"];
@@ -13,6 +14,25 @@ export default function NewTicketPage() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [user, setUser] = useState<any>(null);
+  const [authorized, setAuthorized] = useState(true);
+
+  // Check if user can create tickets
+  useEffect(() => {
+    const checkAuth = async () => {
+      const userData = await getAuthenticatedUser();
+      if (!userData) {
+        router.push("/auth/login");
+        return;
+      }
+      setUser(userData);
+      // Only Employee and Manager can create tickets
+      if (userData.role === "TECHNICAL") {
+        setAuthorized(false);
+      }
+    };
+    checkAuth();
+  }, [router]);
 
   async function handleSubmit(formData: FormData) {
     setError("");
@@ -28,9 +48,7 @@ export default function NewTicketPage() {
       }
 
       if (result.success && result.ticket) {
-        // ✅ Use the ticket ID from the response
-        const ticketId = result.ticket.id;
-        router.push(`/tickets/${ticketId}`);
+        router.push(`/tickets/${result.ticket.id}`);
         router.refresh();
       } else {
         setError("Failed to create ticket");
@@ -40,6 +58,32 @@ export default function NewTicketPage() {
       setError("Something went wrong. Please try again.");
       setLoading(false);
     }
+  }
+
+  // If Technical user, show access denied
+  if (!authorized) {
+    return (
+      <div className="min-h-screen bg-gray-50 p-6">
+        <div className="max-w-4xl mx-auto">
+          <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-8 text-center">
+            <div className="text-red-500 text-6xl mb-4">🚫</div>
+            <h1 className="text-2xl font-bold text-gray-800 mb-2">
+              Access Denied
+            </h1>
+            <p className="text-gray-600">
+              Technical staff cannot create tickets. Tickets are created by
+              Employees or Managers.
+            </p>
+            <Link
+              href="/dashboard"
+              className="inline-block mt-4 text-blue-600 hover:text-blue-800"
+            >
+              Return to Dashboard →
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (

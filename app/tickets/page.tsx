@@ -2,10 +2,9 @@ import { getTickets } from "@/app/actions/tickets";
 import { getAuthenticatedUser } from "@/app/actions/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { LogOut, PlusCircle } from "lucide-react";
+import { LogOut, PlusCircle, LayoutDashboard, Ticket } from "lucide-react";
 import TicketFilters from "@/components/tickets/TicketFilters";
 
-// This is a SERVER COMPONENT (no 'use client')
 export default async function TicketsPage({
   searchParams,
 }: {
@@ -16,7 +15,6 @@ export default async function TicketsPage({
     search?: string;
   }>;
 }) {
-  // ✅ Await searchParams (it's a Promise in Next.js 16)
   const params = await searchParams;
 
   const user = await getAuthenticatedUser();
@@ -28,6 +26,11 @@ export default async function TicketsPage({
     category: params.category,
     search: params.search,
   });
+
+  // Role-based permissions
+  const canCreateTicket = user.role === "EMPLOYEE" || user.role === "MANAGER";
+  const canManageAll = user.role === "MANAGER";
+  const isTechnical = user.role === "TECHNICAL";
 
   const getStatusColor = (status: string) => {
     const colors = {
@@ -50,32 +53,52 @@ export default async function TicketsPage({
     return colors[priority as keyof typeof colors] || "text-gray-500";
   };
 
+  // Get role-specific message
+  const getRoleMessage = () => {
+    if (canManageAll) return `Showing all ${tickets.length} tickets`;
+    if (isTechnical) return `Showing ${tickets.length} tickets assigned to you`;
+    return `Showing ${tickets.length} of your tickets`;
+  };
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
       <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
-            <div className="flex items-center">
+            <div className="flex items-center space-x-8">
               <h1 className="text-xl font-bold text-gray-800">
                 Helpdesk System
               </h1>
-              <nav className="ml-8 flex space-x-4">
+              <nav className="flex space-x-4">
                 <Link
                   href="/dashboard"
-                  className="text-gray-600 hover:text-gray-800"
+                  className="flex items-center px-3 py-2 text-sm font-medium text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded-lg transition"
                 >
+                  <LayoutDashboard className="w-4 h-4 mr-2" />
                   Dashboard
                 </Link>
                 <Link
                   href="/tickets"
-                  className="text-blue-600 font-medium hover:text-blue-800"
+                  className="flex items-center px-3 py-2 text-sm font-medium text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition"
                 >
+                  <Ticket className="w-4 h-4 mr-2" />
                   Tickets
                 </Link>
               </nav>
             </div>
             <div className="flex items-center space-x-4">
+              <span
+                className={`px-2 py-1 text-xs rounded-full ${
+                  user.role === "MANAGER"
+                    ? "bg-purple-100 text-purple-700"
+                    : user.role === "TECHNICAL"
+                      ? "bg-blue-100 text-blue-700"
+                      : "bg-green-100 text-green-700"
+                }`}
+              >
+                {user.role}
+              </span>
               <span className="text-sm text-gray-600">
                 Welcome, {user.name}
               </span>
@@ -96,24 +119,44 @@ export default async function TicketsPage({
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         <div className="flex justify-between items-center mb-6">
-          <h1 className="text-3xl font-bold text-gray-800">Tickets</h1>
-          <Link
-            href="/tickets/new"
-            className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition flex items-center"
-          >
-            <PlusCircle className="w-4 h-4 mr-2" />
-            New Ticket
-          </Link>
+          <div>
+            <h1 className="text-3xl font-bold text-gray-800">Tickets</h1>
+            <p className="text-sm text-gray-500 mt-1">{getRoleMessage()}</p>
+          </div>
+          {/* Role-based New Ticket button */}
+          {canCreateTicket && (
+            <Link
+              href="/tickets/new"
+              className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition flex items-center"
+            >
+              <PlusCircle className="w-4 h-4 mr-2" />
+              New Ticket
+            </Link>
+          )}
         </div>
 
-        {/* Filters - Client Component */}
+        {/* Filters - Available to all roles */}
         <TicketFilters />
 
         {/* Ticket List */}
         <div className="space-y-4">
           {tickets.length === 0 ? (
             <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-8 text-center">
-              <p className="text-gray-500">No tickets found</p>
+              <p className="text-gray-500">
+                {isTechnical
+                  ? "No tickets assigned to you"
+                  : canManageAll
+                    ? "No tickets found"
+                    : "You have no tickets"}
+              </p>
+              {canCreateTicket && (
+                <Link
+                  href="/tickets/new"
+                  className="inline-block mt-4 text-blue-600 hover:text-blue-800"
+                >
+                  Create your first ticket →
+                </Link>
+              )}
             </div>
           ) : (
             tickets.map((ticket) => (
@@ -162,6 +205,17 @@ export default async function TicketsPage({
                       </span>
                     </div>
                   </div>
+                  {/* Role-based badges */}
+                  {canManageAll && (
+                    <span className="px-2 py-1 text-xs bg-purple-100 text-purple-700 rounded ml-2">
+                      Manage
+                    </span>
+                  )}
+                  {isTechnical && ticket.assignedToId === user.id && (
+                    <span className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded ml-2">
+                      Your Ticket
+                    </span>
+                  )}
                 </div>
               </Link>
             ))
