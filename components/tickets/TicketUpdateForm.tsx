@@ -77,12 +77,15 @@ export default function TicketUpdateForm({
       return [ticket.status, ...statusFlow.slice(currentIndex + 1)];
     }
     if (user.role === "EMPLOYEE" && ticket.status === "RESOLVED") {
-      return ["CLOSED"];
+      // ✅ Employee can only CLOSE when ticket is RESOLVED
+      return ["RESOLVED", "CLOSED"];
     }
     return [ticket.status];
   };
 
   const availableStatuses = getAvailableStatuses();
+  // Check if status can be changed (more than 1 option)
+  const canChange = availableStatuses.length > 1;
 
   return (
     <div className="border-t border-gray-200 pt-6 mt-6">
@@ -105,7 +108,7 @@ export default function TicketUpdateForm({
       <form action={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Status - Role-based */}
-          {canChangeStatus && availableStatuses.length > 1 && (
+          {canChangeStatus && canChange && (
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Status
@@ -127,8 +130,8 @@ export default function TicketUpdateForm({
                 </p>
               )}
               {user.role === "EMPLOYEE" && ticket.status === "RESOLVED" && (
-                <p className="text-xs text-gray-500 mt-1">
-                  Confirm the ticket is resolved by closing it
+                <p className="text-xs text-green-600 mt-1">
+                  ✅ Confirm this ticket is resolved by closing it
                 </p>
               )}
             </div>

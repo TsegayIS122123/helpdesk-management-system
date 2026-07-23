@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Search, Filter, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 
 export default function TicketFilters() {
   const router = useRouter();
@@ -15,6 +15,7 @@ export default function TicketFilters() {
     category: searchParams.get("category") || "",
   });
 
+  // Update filters when URL changes
   useEffect(() => {
     setFilters({
       search: searchParams.get("search") || "",
@@ -24,17 +25,30 @@ export default function TicketFilters() {
     });
   }, [searchParams]);
 
-  const handleFilterChange = (key: string, value: string) => {
-    setFilters((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const applyFilters = () => {
+  // Auto-apply filters when they change
+  const applyFilters = useCallback(() => {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([key, value]) => {
       if (value) params.set(key, value);
     });
     const queryString = params.toString();
     router.push(`/tickets${queryString ? `?${queryString}` : ""}`);
+  }, [filters, router]);
+
+  // Debounce search to avoid too many requests
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      applyFilters();
+    }, 300); // 300ms delay for search
+
+    return () => clearTimeout(timer);
+  }, [filters.search, applyFilters]);
+
+  // Apply filters immediately for dropdown changes
+  const handleSelectChange = (key: string, value: string) => {
+    setFilters((prev) => ({ ...prev, [key]: value }));
+    // Apply immediately for dropdowns
+    setTimeout(() => applyFilters(), 0);
   };
 
   const clearFilters = () => {
@@ -57,12 +71,14 @@ export default function TicketFilters() {
             <input
               type="text"
               value={filters.search}
-              onChange={(e) => handleFilterChange("search", e.target.value)}
+              onChange={(e) =>
+                setFilters((prev) => ({ ...prev, search: e.target.value }))
+              }
               placeholder="Search tickets..."
               className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              onKeyDown={(e) => e.key === "Enter" && applyFilters()}
             />
           </div>
+          <p className="text-xs text-gray-400 mt-1">Searching as you type...</p>
         </div>
 
         <div className="min-w-[150px]">
@@ -71,7 +87,7 @@ export default function TicketFilters() {
           </label>
           <select
             value={filters.status}
-            onChange={(e) => handleFilterChange("status", e.target.value)}
+            onChange={(e) => handleSelectChange("status", e.target.value)}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
             <option value="">All Status</option>
@@ -89,7 +105,7 @@ export default function TicketFilters() {
           </label>
           <select
             value={filters.priority}
-            onChange={(e) => handleFilterChange("priority", e.target.value)}
+            onChange={(e) => handleSelectChange("priority", e.target.value)}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
             <option value="">All Priority</option>
@@ -106,7 +122,7 @@ export default function TicketFilters() {
           </label>
           <select
             value={filters.category}
-            onChange={(e) => handleFilterChange("category", e.target.value)}
+            onChange={(e) => handleSelectChange("category", e.target.value)}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
             <option value="">All Categories</option>
@@ -117,24 +133,15 @@ export default function TicketFilters() {
           </select>
         </div>
 
-        <div className="flex gap-2">
+        {hasActiveFilters && (
           <button
-            onClick={applyFilters}
-            className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition flex items-center"
+            onClick={clearFilters}
+            className="flex items-center px-4 py-2 text-sm text-red-600 hover:text-red-800 hover:bg-red-50 rounded-lg transition"
           >
-            <Filter className="w-4 h-4 mr-2" />
-            Apply
+            <X className="w-4 h-4 mr-1" />
+            Clear All Filters
           </button>
-          {hasActiveFilters && (
-            <button
-              onClick={clearFilters}
-              className="bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300 transition flex items-center"
-            >
-              <X className="w-4 h-4 mr-1" />
-              Clear
-            </button>
-          )}
-        </div>
+        )}
       </div>
     </div>
   );
