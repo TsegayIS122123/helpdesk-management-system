@@ -9,21 +9,24 @@ import TicketFilters from "@/components/tickets/TicketFilters";
 export default async function TicketsPage({
   searchParams,
 }: {
-  searchParams: {
+  searchParams: Promise<{
     status?: string;
     priority?: string;
     category?: string;
     search?: string;
-  };
+  }>;
 }) {
+  // ✅ Await searchParams (it's a Promise in Next.js 16)
+  const params = await searchParams;
+
   const user = await getAuthenticatedUser();
   if (!user) redirect("/auth/login");
 
   const tickets = await getTickets({
-    status: searchParams.status,
-    priority: searchParams.priority,
-    category: searchParams.category,
-    search: searchParams.search,
+    status: params.status,
+    priority: params.priority,
+    category: params.category,
+    search: params.search,
   });
 
   const getStatusColor = (status: string) => {

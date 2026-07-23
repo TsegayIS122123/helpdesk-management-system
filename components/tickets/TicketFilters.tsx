@@ -15,7 +15,6 @@ export default function TicketFilters() {
     category: searchParams.get("category") || "",
   });
 
-  // Update filters when URL changes
   useEffect(() => {
     setFilters({
       search: searchParams.get("search") || "",
@@ -34,7 +33,8 @@ export default function TicketFilters() {
     Object.entries(filters).forEach(([key, value]) => {
       if (value) params.set(key, value);
     });
-    router.push(`/tickets?${params.toString()}`);
+    const queryString = params.toString();
+    router.push(`/tickets${queryString ? `?${queryString}` : ""}`);
   };
 
   const clearFilters = () => {
