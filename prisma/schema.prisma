@@ -7,7 +7,134 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id                 String           @id @default(cuid())
+  email              String           @unique
+  password           String
+  name               String
+  role               Role             @default(EMPLOYEE)
+  isActive           Boolean          @default(true)
+  mustChangePassword Boolean          @default(false)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  activities         Activity[]
+  auditLogs          AuditLog[]
+  memberships        CategoryMember[]
+  comments           Comment[]
+  assignedTickets    Ticket[]         @relation("AssignedTickets")
+  createdTickets     Ticket[]         @relation("CreatedTickets")
+
+  @@map("users")
+}
+
+model Category {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  slug        String           @unique
+  description String?
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  members     CategoryMember[]
+  tickets     Ticket[]
+
+  @@map("categories")
+}
+
+model CategoryMember {
+  userId     String
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, categoryId])
+  @@map("category_members")
+}
+
+model Ticket {
+  id           String     @id @default(cuid())
+  number       Int        @unique @default(autoincrement())
+  title        String
+  description  String
+  priority     Priority   @default(MEDIUM)
+  status       Status     @default(OPEN)
+  categoryId   String
+  createdById  String
+  assignedToId String?
+  resolvedAt   DateTime?
+  closedAt     DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  activities   Activity[]
+  comments     Comment[]
+  assignedTo   User?      @relation("AssignedTickets", fields: [assignedToId], references: [id])
+  category     Category   @relation(fields: [categoryId], references: [id])
+  createdBy    User       @relation("CreatedTickets", fields: [createdById], references: [id])
+
+  @@index([status])
+  @@index([priority])
+  @@index([assignedToId])
+  @@index([createdById])
+  @@index([categoryId])
+  @@index([createdAt])
+  @@map("tickets")
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  ticketId  String
+  authorId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  author    User     @relation(fields: [authorId], references: [id])
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+  @@map("comments")
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  action    String
+  details   String?
+  ticketId  String
+  userId    String
+  createdAt DateTime @default(now())
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([ticketId])
+  @@map("activities")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String
+  entity    String
+  entityId  String?
+  details   Json?
+  actorId   String?
+  createdAt DateTime @default(now())
+  actor     User?    @relation(fields: [actorId], references: [id])
+
+  @@index([createdAt])
+  @@index([actorId])
+  @@map("audit_logs")
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  subject   String
+  message   String
+  createdAt DateTime @default(now())
+
+  @@map("contact_messages")
+}
+
 enum Role {
+  ADMIN
   MANAGER
   TECHNICAL
   EMPLOYEE
@@ -26,77 +153,4 @@ enum Status {
   IN_PROGRESS
   RESOLVED
   CLOSED
-}
-
-enum Category {
-  IT_SUPPORT
-  FACILITIES
-  HR
-  OTHER
-}
-
-model User {
-  id              String    @id @default(cuid())
-  email           String    @unique
-  password        String
-  name            String
-  role            Role      @default(EMPLOYEE)
-  createdTickets  Ticket[]  @relation("CreatedTickets")
-  assignedTickets Ticket[]  @relation("AssignedTickets")
-  comments        Comment[]
-  activities      Activity[]
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  @@map("users")
-}
-
-model Ticket {
-  id           String    @id @default(cuid())
-  ticketId     String    @unique
-  title        String
-  description  String
-  category     Category
-  priority     Priority  @default(MEDIUM)
-  status       Status    @default(OPEN)
-  
-  createdBy    User      @relation("CreatedTickets", fields: [createdById], references: [id])
-  createdById  String
-  
-  assignedTo   User?     @relation("AssignedTickets", fields: [assignedToId], references: [id])
-  assignedToId String?
-  
-  comments     Comment[]
-  activities   Activity[]
-  
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-
-  @@map("tickets")
-}
-
-model Comment {
-  id        String   @id @default(cuid())
-  content   String
-  ticketId  String
-  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  authorId  String
-  author    User     @relation(fields: [authorId], references: [id])
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@map("comments")
-}
-
-model Activity {
-  id        String   @id @default(cuid())
-  action    String
-  details   String?
-  ticketId  String
-  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User     @relation(fields: [userId], references: [id])
-  createdAt DateTime @default(now())
-
-  @@map("activities")
 }

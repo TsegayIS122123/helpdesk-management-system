@@ -13,7 +13,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'secret-key';
 const createTicketSchema = z.object({
   title: z.string().min(3, 'Title must be at least 3 characters'),
   description: z.string().min(10, 'Description must be at least 10 characters'),
-  category: z.enum(['IT_SUPPORT', 'FACILITIES', 'HR', 'OTHER']),
+  categoryId: z.string().min(1, 'Category is required'),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']),
 });
 
@@ -58,7 +58,7 @@ export async function createTicketAction(formData: FormData) {
   const rawData = {
     title: formData.get('title'),
     description: formData.get('description'),
-    category: formData.get('category'),
+    categoryId: formData.get('category'),
     priority: formData.get('priority') || 'MEDIUM',
   };
 
@@ -73,10 +73,9 @@ export async function createTicketAction(formData: FormData) {
 
     const ticket = await prisma.ticket.create({
       data: {
-        ticketId,
         title: result.data.title,
         description: result.data.description,
-        category: result.data.category,
+        categoryId: result.data.categoryId,
         priority: result.data.priority,
         status: 'OPEN',
         createdById: user.id,
@@ -376,6 +375,7 @@ export async function getTickets(filters?: any) {
             email: true,
           },
         },
+        category: true,
         comments: {
           include: {
             author: {
@@ -432,6 +432,7 @@ export async function getTicketById(ticketId: string) {
             email: true,
           },
         },
+        category: true,
         comments: {
           include: {
             author: {

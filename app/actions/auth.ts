@@ -8,7 +8,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
 const prisma = new PrismaClient();
-const JWT_SECRET = process.env.JWT_SECRET || 'secret-key';
+const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-key-change-in-production';
 
 // ============================================
 // VALIDATION SCHEMAS
@@ -23,7 +23,6 @@ const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Invalid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
-  role: z.enum(['EMPLOYEE', 'TECHNICAL', 'MANAGER']).default('EMPLOYEE'),
 });
 
 // ============================================
@@ -99,7 +98,7 @@ export async function registerAction(formData: FormData) {
     return { error: result.error.errors[0].message };
   }
 
-  const { name, email, password, role } = result.data;
+  const { name, email, password } = result.data;
 
   try {
     const existingUser = await prisma.user.findUnique({
@@ -117,7 +116,7 @@ export async function registerAction(formData: FormData) {
         name,
         email,
         password: hashedPassword,
-        role,
+        role: 'EMPLOYEE',
       },
     });
 

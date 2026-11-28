@@ -124,7 +124,7 @@ export default async function TicketDetailPage({
             </div>
             <p className="text-sm text-gray-500 mt-1 flex items-center">
               <Tag className="w-3 h-3 mr-1" />
-              {ticket.ticketId} •
+              #{ticket.number} •
               <Calendar className="w-3 h-3 ml-2 mr-1" />
               Created {new Date(ticket.createdAt).toLocaleDateString()}
             </p>
@@ -137,7 +137,7 @@ export default async function TicketDetailPage({
               {ticket.priority}
             </span>
             <span className="text-sm text-gray-500 bg-gray-100 px-2 py-1 rounded">
-              {ticket.category.replace("_", " ")}
+              {ticket.category?.name?.replace(/_/g, ' ') || 'Uncategorized'}
             </span>
           </div>
         </div>

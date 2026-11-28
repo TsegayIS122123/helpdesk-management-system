@@ -169,7 +169,7 @@ export default async function TicketsPage({
                   <div className="flex-1">
                     <div className="flex items-center space-x-3">
                       <span className="text-sm font-semibold text-gray-900">
-                        {ticket.ticketId}
+                        #{ticket.number}
                       </span>
                       <span
                         className={`px-2 py-0.5 text-xs rounded-full ${getStatusColor(ticket.status)}`}
@@ -182,7 +182,7 @@ export default async function TicketsPage({
                         ● {ticket.priority}
                       </span>
                       <span className="text-xs text-gray-500">
-                        {ticket.category.replace("_", " ")}
+                        {ticket.category?.name?.replace("_", " ") || 'Uncategorized'}
                       </span>
                     </div>
                     <h2 className="text-lg font-semibold mt-2">
