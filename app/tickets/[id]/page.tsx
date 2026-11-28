@@ -49,7 +49,7 @@ export default async function TicketDetailPage({
   }
 
   // Get technical users for assignment (only if user is Manager)
-  let technicalUsers = [];
+  let technicalUsers: { id: string; name: string; email: string; role: string }[] = [];
   if (user.role === "MANAGER") {
     technicalUsers = await getUsersByRole("TECHNICAL");
   }
