@@ -399,50 +399,6 @@ sequenceDiagram
     Note over S: Status: Closed
 ```
 
-## 🧪 Testing
-
-```bash
-# Run unit tests
-npm run test
-
-# Run tests with coverage
-npm run test:coverage
-
-# Run end-to-end tests
-npm run test:e2e
-```
-
-## 🚀 Deployment
-
-### Deploy to Vercel
-
-1. Push code to GitHub
-2. Import project to Vercel
-3. Set environment variables
-4. Deploy
-
-```bash
-npm run build
-# Deploy through Vercel CLI or GitHub integration
-```
-
-### Deploy with Docker
-
-```dockerfile
-FROM node:18-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --only=production
-COPY . .
-RUN npm run build
-EXPOSE 3000
-CMD ["npm", "start"]
-```
-
-```bash
-docker build -t helpdesk-system .
-docker run -p 3000:3000 helpdesk-system
-```
 
 ## 📝 Development Guidelines
 
@@ -539,7 +495,7 @@ I would like to express my sincere gratitude to:
 ## 📞 Contact
 
 ### Tsegay Assefa
-- **Email**: [tseggayassefa27@gmail.com](mailto:tseggayassefa27@gmail.com)
+- **Email**: [tsegayassefa27@gmail.com](mailto:tsegayassefa27@gmail.com)
 - **GitHub**: [TsegayIS122123](https://github.com/TsegayIS122123)
 - **LinkedIn**: [Tsegay Assefa](https://www.linkedin.com/in/tsegay-assefa-95a397336/)
 
