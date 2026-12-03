@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createTicketAction } from "@/app/actions/tickets";
 import { getAuthenticatedUser } from "@/app/actions/auth";
+import { getActiveCategories } from "@/app/actions/categories";
 import { ArrowLeft } from "lucide-react";
 
 const priorities = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
@@ -15,10 +16,12 @@ export default function NewTicketPage() {
   const [loading, setLoading] = useState(false);
   const [user, setUser] = useState<any>(null);
   const [authorized, setAuthorized] = useState(true);
+  const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string }>>([]);
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false);
 
   // Check if user can create tickets
   useEffect(() => {
-    const checkAuth = async () => {
+    const init = async () => {
       const userData = await getAuthenticatedUser();
       if (!userData) {
         router.push("/auth/login");
@@ -29,8 +32,12 @@ export default function NewTicketPage() {
       if (userData.role === "TECHNICAL") {
         setAuthorized(false);
       }
+
+      const catResult = await getActiveCategories();
+      setCategories(catResult);
+      setCategoriesLoaded(true);
     };
-    checkAuth();
+    init();
   }, [router]);
 
   async function handleSubmit(formData: FormData) {
@@ -143,17 +150,24 @@ export default function NewTicketPage() {
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Category *
                 </label>
-                <select
-                  name="categoryId"
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  required
-                >
-                  <option value="">Select category</option>
-                  <option value="it-support">IT Support</option>
-                  <option value="facilities">Facilities</option>
-                  <option value="hr">HR</option>
-                  <option value="other">Other</option>
-                </select>
+                {categoriesLoaded && categories.length === 0 ? (
+                  <p className="text-gray-500 text-sm">
+                    No categories available. Ask an administrator to add one.
+                  </p>
+                ) : (
+                  <select
+                    name="categoryId"
+                    required
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  >
+                    <option value="">Select a category</option>
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               <div>
@@ -176,7 +190,7 @@ export default function NewTicketPage() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || (categoriesLoaded && categories.length === 0)}
               className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-3 rounded-xl font-medium hover:from-blue-700 hover:to-indigo-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-blue-500/25"
             >
               {loading ? (

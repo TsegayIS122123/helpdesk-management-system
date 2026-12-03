@@ -52,11 +52,14 @@ function checkPermission(user: any, ticket: any, action: string) {
 
 export async function createTicketAction(formData: FormData) {
   const user = await getAuthUser();
-  
+  if (!['EMPLOYEE', 'MANAGER'].includes(user.role)) {
+    return { error: 'You are not allowed to create tickets' };
+  }
+
   const rawData = {
     title: formData.get('title'),
     description: formData.get('description'),
-    categoryId: formData.get('category'),
+    categoryId: formData.get('categoryId'),
     priority: formData.get('priority') || 'MEDIUM',
   };
 
@@ -65,10 +68,15 @@ export async function createTicketAction(formData: FormData) {
     return { error: result.error.errors[0].message };
   }
 
-  try {
-    const count = await prisma.ticket.count();
-    const ticketId = `TKT-${String(count + 1).padStart(3, '0')}`;
+  const category = await prisma.category.findFirst({
+    where: { id: result.data.categoryId, isActive: true },
+    select: { id: true },
+  });
+  if (!category) {
+    return { error: 'Invalid category' };
+  }
 
+  try {
     const ticket = await prisma.ticket.create({
       data: {
         title: result.data.title,
