@@ -1,13 +1,10 @@
 'use server';
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
-import jwt from 'jsonwebtoken';
 import { z } from 'zod';
-
-const prisma = new PrismaClient();
-const JWT_SECRET = process.env.JWT_SECRET || 'secret-key';
+import { verifyToken, COOKIE_NAME } from '@/lib/auth/token';
 
 // Validation Schemas
 const createTicketSchema = z.object({
@@ -30,10 +27,11 @@ const updateTicketSchema = z.object({
 async function getAuthUser() {
   try {
     const cookieStore = await cookies();
-    const token = cookieStore.get('token')?.value;
+    const token = cookieStore.get(COOKIE_NAME)?.value;
     if (!token) throw new Error('Unauthorized');
     
-    const decoded = jwt.verify(token, JWT_SECRET) as any;
+    const decoded = verifyToken(token);
+    if (!decoded) throw new Error('Unauthorized');
     return decoded;
   } catch (error) {
     console.error('Auth error:', error);

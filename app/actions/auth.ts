@@ -1,14 +1,17 @@
 'use server';
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-
-const prisma = new PrismaClient();
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-key-change-in-production';
+import {
+  signToken,
+  verifyToken,
+  COOKIE_NAME,
+  COOKIE_MAX_AGE,
+  type TokenPayload,
+} from '@/lib/auth/token';
 
 // ============================================
 // VALIDATION SCHEMAS
@@ -56,28 +59,24 @@ export async function loginAction(formData: FormData) {
       return { error: 'Invalid credentials' };
     }
 
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '7d' }
-    );
+    const token = signToken({ id: user.id, email: user.email, role: user.role });
 
     const cookieStore = await cookies();
-    cookieStore.set('token', token, {
+    cookieStore.set(COOKIE_NAME, token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60,
+      maxAge: COOKIE_MAX_AGE,
     });
 
-    return { 
-      success: true, 
-      user: { 
-        id: user.id, 
-        email: user.email, 
-        name: user.name, 
-        role: user.role 
-      } 
+    return {
+      success: true,
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+      },
     };
   } catch (error) {
     console.error('Login error:', error);
@@ -120,28 +119,24 @@ export async function registerAction(formData: FormData) {
       },
     });
 
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '7d' }
-    );
+    const token = signToken({ id: user.id, email: user.email, role: user.role });
 
     const cookieStore = await cookies();
-    cookieStore.set('token', token, {
+    cookieStore.set(COOKIE_NAME, token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60,
+      maxAge: COOKIE_MAX_AGE,
     });
 
-    return { 
-      success: true, 
-      user: { 
-        id: user.id, 
-        email: user.email, 
-        name: user.name, 
-        role: user.role 
-      } 
+    return {
+      success: true,
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+      },
     };
   } catch (error) {
     console.error('Register error:', error);
@@ -155,40 +150,30 @@ export async function registerAction(formData: FormData) {
 
 export async function logoutAction() {
   const cookieStore = await cookies();
-  cookieStore.delete('token');
+  cookieStore.delete(COOKIE_NAME);
   redirect('/auth/login');
 }
 
 // ============================================
-// USER MANAGEMENT - FOR MIDDLEWARE
+// USER MANAGEMENT
 // ============================================
-
-// ✅ For middleware: Just check if token exists (no JWT verification)
-export async function isAuthenticated() {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get('token')?.value;
-    return !!token;
-  } catch {
-    return false;
-  }
-}
 
 // ✅ For Server Actions: Full verification with JWT
 export async function getAuthenticatedUser() {
   try {
     const cookieStore = await cookies();
-    const token = cookieStore.get('token')?.value;
+    const token = cookieStore.get(COOKIE_NAME)?.value;
     if (!token) return null;
 
-    const decoded = jwt.verify(token, JWT_SECRET) as any;
+    const decoded = verifyToken(token);
+    if (!decoded) return null;
     const user = await prisma.user.findUnique({
       where: { id: decoded.id },
-      select: { 
-        id: true, 
-        email: true, 
-        name: true, 
-        role: true 
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
       },
     });
     return user;
@@ -212,7 +197,7 @@ export async function getUsersByRole(role?: string) {
   if (role) {
     where.role = role;
   }
-  
+
   const users = await prisma.user.findMany({
     where,
     select: {
@@ -222,7 +207,7 @@ export async function getUsersByRole(role?: string) {
       role: true,
     },
   });
-  
+
   return users;
 }
 
@@ -246,7 +231,7 @@ export async function getUserRole() {
 
 export async function requireAuth() {
   const cookieStore = await cookies();
-  const token = cookieStore.get('token')?.value;
+  const token = cookieStore.get(COOKIE_NAME)?.value;
   if (!token) {
     redirect('/auth/login');
   }
