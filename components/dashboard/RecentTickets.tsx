@@ -54,7 +54,7 @@ export default function RecentTickets({ tickets }: RecentTicketsProps) {
                 <div className="flex-1">
                   <div className="flex items-center space-x-2">
                     <span className="text-sm font-medium text-gray-900">
-                      {ticket.ticketId}
+                      #{ticket.number}
                     </span>
                     <span
                       className={`px-2 py-0.5 text-xs rounded-full ${getStatusColor(ticket.status)}`}

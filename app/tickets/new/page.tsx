@@ -7,7 +7,6 @@ import { createTicketAction } from "@/app/actions/tickets";
 import { getAuthenticatedUser } from "@/app/actions/auth";
 import { ArrowLeft } from "lucide-react";
 
-const categories = ["IT_SUPPORT", "FACILITIES", "HR", "OTHER"];
 const priorities = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
 export default function NewTicketPage() {
@@ -145,16 +144,15 @@ export default function NewTicketPage() {
                   Category *
                 </label>
                 <select
-                  name="category"
+                  name="categoryId"
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   required
                 >
                   <option value="">Select category</option>
-                  {categories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat.replace("_", " ")}
-                    </option>
-                  ))}
+                  <option value="it-support">IT Support</option>
+                  <option value="facilities">Facilities</option>
+                  <option value="hr">HR</option>
+                  <option value="other">Other</option>
                 </select>
               </div>
 
