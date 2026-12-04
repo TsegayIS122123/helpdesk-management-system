@@ -37,7 +37,7 @@ export type TicketFilters = {
   search?: string;
 };
 
-export type ServerActionResponse<T = any> = {
+export type ServerActionResponse<T = unknown> = {
   success?: boolean;
   error?: string;
   data?: T;

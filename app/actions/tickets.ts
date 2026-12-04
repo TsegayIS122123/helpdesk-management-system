@@ -1,553 +1,449 @@
 'use server';
 
-import { prisma } from '@/lib/prisma';
+import { Priority, Prisma, Status } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
-import { cookies } from 'next/headers';
 import { z } from 'zod';
-import { verifyToken, COOKIE_NAME } from '@/lib/auth/token';
+import { prisma } from '@/lib/prisma';
+import { getSession, type SessionUser } from '@/lib/auth/session';
+import {
+  canAssign,
+  canBeAssignee,
+  canChangePriority,
+  canComment,
+  canCreateTicket,
+  canTransition,
+  canViewTicket,
+  ticketVisibilityWhere,
+  type Actor,
+} from '@/lib/auth/permissions';
 
-// Validation Schemas
 const createTicketSchema = z.object({
   title: z.string().min(3, 'Title must be at least 3 characters'),
   description: z.string().min(10, 'Description must be at least 10 characters'),
   categoryId: z.string().min(1, 'Category is required'),
-  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']),
+  priority: z.nativeEnum(Priority),
 });
 
-const updateTicketSchema = z.object({
-  status: z.enum(['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']).optional(),
-  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).optional(),
-  assignedToId: z.string().optional(),
-});
+const commentSchema = z
+  .string()
+  .trim()
+  .min(1, 'Comment cannot be empty')
+  .max(2000, 'Comment is too long');
 
-// ============================================
-// AUTH HELPER
-// ============================================
+const statusValues = Object.values(Status) as string[];
+const priorityValues = Object.values(Priority) as string[];
 
-async function getAuthUser() {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(COOKIE_NAME)?.value;
-    if (!token) throw new Error('Unauthorized');
-    
-    const decoded = verifyToken(token);
-    if (!decoded) throw new Error('Unauthorized');
-    return decoded;
-  } catch (error) {
-    console.error('Auth error:', error);
-    throw new Error('Unauthorized');
+const TICKET_LIST_INCLUDE = {
+  createdBy: { select: { id: true, name: true, email: true } },
+  assignedTo: { select: { id: true, name: true, email: true } },
+  category: { select: { id: true, name: true, slug: true } },
+  comments: { select: { id: true } },
+} satisfies Prisma.TicketInclude;
+
+const TICKET_DETAIL_INCLUDE = {
+  createdBy: { select: { id: true, name: true, email: true } },
+  assignedTo: { select: { id: true, name: true, email: true } },
+  category: { select: { id: true, name: true, slug: true } },
+  comments: {
+    include: { author: { select: { id: true, name: true } } },
+    orderBy: { createdAt: 'desc' },
+  },
+  activities: {
+    include: { user: { select: { id: true, name: true } } },
+    orderBy: { createdAt: 'desc' },
+  },
+} satisfies Prisma.TicketInclude;
+
+const emptyStats = {
+  total: 0,
+  open: 0,
+  assigned: 0,
+  inProgress: 0,
+  resolved: 0,
+  closed: 0,
+  highPriority: 0,
+  critical: 0,
+};
+
+function toActor(session: SessionUser): Actor {
+  return {
+    id: session.id,
+    role: session.role,
+    categoryIds: session.categoryIds,
+  };
+}
+
+export async function getTickets(filters?: {
+  status?: string;
+  priority?: string;
+  category?: string;
+  search?: string;
+}) {
+  const session = await getSession();
+  if (!session) return [];
+
+  const actor = toActor(session);
+  const clauses: Prisma.TicketWhereInput[] = [];
+
+  const status = filters?.status?.trim();
+  if (status && statusValues.includes(status)) {
+    clauses.push({ status: status as Status });
   }
+
+  const priority = filters?.priority?.trim();
+  if (priority && priorityValues.includes(priority)) {
+    clauses.push({ priority: priority as Priority });
+  }
+
+  const category = filters?.category?.trim();
+  if (category) {
+    const slug = category.toLowerCase().replace(/_/g, '-');
+    clauses.push({
+      category: { OR: [{ id: category }, { slug: category }, { slug }] },
+    });
+  }
+
+  const search = filters?.search?.trim();
+  if (search) {
+    clauses.push({
+      OR: [
+        { title: { contains: search, mode: 'insensitive' } },
+        { description: { contains: search, mode: 'insensitive' } },
+      ],
+    });
+  }
+
+  return prisma.ticket.findMany({
+    where: { AND: [ticketVisibilityWhere(actor), ...clauses] },
+    include: TICKET_LIST_INCLUDE,
+    orderBy: { createdAt: 'desc' },
+    take: 200,
+  });
 }
 
-function checkPermission(user: any, ticket: any, action: string) {
-  if (user.role === 'MANAGER') return true;
-  if (user.role === 'TECHNICAL' && ticket.assignedToId === user.id) return true;
-  if (user.role === 'EMPLOYEE' && ticket.createdById === user.id) return true;
-  throw new Error('Unauthorized');
+export async function getTicketById(id: string) {
+  const session = await getSession();
+  if (!session) throw new Error('Unauthorized');
+
+  const actor = toActor(session);
+  const ticket = await prisma.ticket.findUnique({
+    where: { id },
+    include: TICKET_DETAIL_INCLUDE,
+  });
+
+  if (!ticket || !canViewTicket(actor, ticket)) {
+    throw new Error('Ticket not found or you do not have access');
+  }
+
+  return ticket;
 }
 
-// ============================================
-// TICKET ACTIONS
-// ============================================
+export async function getTicketStats() {
+  const session = await getSession();
+  if (!session) return emptyStats;
 
+  const where = ticketVisibilityWhere(toActor(session));
+
+  const totalCount = await prisma.ticket.count({ where });
+  const statusCounts = await prisma.ticket.groupBy({
+    by: ['status'],
+    where,
+    _count: { status: true },
+  });
+  const priorityCounts = await prisma.ticket.groupBy({
+    by: ['priority'],
+    where,
+    _count: { priority: true },
+  });
+
+  const statusMap: Record<string, number> = {};
+  statusCounts.forEach((item) => {
+    statusMap[item.status] = item._count.status || 0;
+  });
+
+  const priorityMap: Record<string, number> = {};
+  priorityCounts.forEach((item) => {
+    priorityMap[item.priority] = item._count.priority || 0;
+  });
+
+  return {
+    total: totalCount || 0,
+    open: statusMap['OPEN'] || 0,
+    assigned: statusMap['ASSIGNED'] || 0,
+    inProgress: statusMap['IN_PROGRESS'] || 0,
+    resolved: statusMap['RESOLVED'] || 0,
+    closed: statusMap['CLOSED'] || 0,
+    highPriority: priorityMap['HIGH'] || 0,
+    critical: priorityMap['CRITICAL'] || 0,
+  };
+}
 export async function createTicketAction(formData: FormData) {
-  const user = await getAuthUser();
-  if (!['EMPLOYEE', 'MANAGER'].includes(user.role)) {
+  const session = await getSession();
+  if (!session) return { error: 'Unauthorized' };
+
+  const actor = toActor(session);
+  if (!canCreateTicket(actor)) {
     return { error: 'You are not allowed to create tickets' };
   }
 
-  const rawData = {
-    title: formData.get('title'),
-    description: formData.get('description'),
-    categoryId: formData.get('categoryId'),
-    priority: formData.get('priority') || 'MEDIUM',
-  };
-
-  const result = createTicketSchema.safeParse(rawData);
-  if (!result.success) {
-    return { error: result.error.errors[0].message };
-  }
-
-  const category = await prisma.category.findFirst({
-    where: { id: result.data.categoryId, isActive: true },
-    select: { id: true },
+  const parsed = createTicketSchema.safeParse({
+    title: String(formData.get('title') ?? '').trim(),
+    description: String(formData.get('description') ?? '').trim(),
+    categoryId: String(formData.get('categoryId') ?? '').trim(),
+    priority: String(formData.get('priority') ?? 'MEDIUM').trim(),
   });
-  if (!category) {
-    return { error: 'Invalid category' };
+
+  if (!parsed.success) {
+    return { error: parsed.error.errors[0].message };
   }
 
   try {
+    const category = await prisma.category.findFirst({
+      where: { id: parsed.data.categoryId, isActive: true },
+      select: { id: true },
+    });
+    if (!category) {
+      return { error: 'Invalid category' };
+    }
+
     const ticket = await prisma.ticket.create({
       data: {
-        title: result.data.title,
-        description: result.data.description,
-        categoryId: result.data.categoryId,
-        priority: result.data.priority,
+        title: parsed.data.title,
+        description: parsed.data.description,
+        categoryId: parsed.data.categoryId,
+        priority: parsed.data.priority,
         status: 'OPEN',
-        createdById: user.id,
+        createdById: session.id,
         activities: {
           create: {
             action: 'created',
-            details: `Ticket created by ${user.email}`,
-            userId: user.id,
+            details: `Ticket created by ${session.email}`,
+            userId: session.id,
           },
         },
       },
-      include: {
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-        assignedTo: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-        comments: {
-          include: {
-            author: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 10,
-        },
-        activities: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 20,
-        },
-      },
+      include: TICKET_DETAIL_INCLUDE,
     });
 
     revalidatePath('/dashboard');
     revalidatePath('/tickets');
-    
+
     return { success: true, ticket };
   } catch (error) {
     console.error('Create ticket error:', error);
-    return { error: 'Failed to create ticket' };
+    return { error: 'Something went wrong' };
   }
 }
 
 export async function updateTicketAction(ticketId: string, formData: FormData) {
-  const user = await getAuthUser();
-  
-  const status = formData.get('status') as string;
-  const priority = formData.get('priority') as string;
-  const assignedToId = formData.get('assignedToId') as string;
+  const session = await getSession();
+  if (!session) return { error: 'Unauthorized' };
+
+  const actor = toActor(session);
 
   try {
     const ticket = await prisma.ticket.findUnique({
       where: { id: ticketId },
-      include: { 
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-        assignedTo: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
+      select: {
+        id: true,
+        status: true,
+        priority: true,
+        createdById: true,
+        assignedToId: true,
+        categoryId: true,
       },
     });
 
-    if (!ticket) throw new Error('Ticket not found');
-    checkPermission(user, ticket, 'update');
-
-    // Validate status transitions
-    const validTransitions: Record<string, string[]> = {
-      'OPEN': ['ASSIGNED'],
-      'ASSIGNED': ['IN_PROGRESS', 'OPEN'],
-      'IN_PROGRESS': ['RESOLVED', 'ASSIGNED'],
-      'RESOLVED': ['CLOSED', 'OPEN'],
-      'CLOSED': ['OPEN'],
-    };
-
-    if (status && !validTransitions[ticket.status]?.includes(status)) {
-      return { error: `Invalid status transition from ${ticket.status} to ${status}` };
+    if (!ticket || !canViewTicket(actor, ticket)) {
+      return { error: 'Ticket not found' };
     }
 
-    // Role-based restrictions
-    if (user.role === 'TECHNICAL' && ticket.assignedToId !== user.id) {
-      return { error: 'You can only update tickets assigned to you' };
+    const rawStatus = String(formData.get('status') ?? '').trim();
+    const rawPriority = String(formData.get('priority') ?? '').trim();
+    const rawAssignee = String(formData.get('assignedToId') ?? '').trim();
+
+    let nextStatus: Status | null = null;
+    if (rawStatus) {
+      const parsed = z.nativeEnum(Status).safeParse(rawStatus);
+      if (!parsed.success) return { error: 'Invalid status' };
+      if (parsed.data !== ticket.status) nextStatus = parsed.data;
     }
 
-    if (user.role === 'EMPLOYEE' && ticket.createdById !== user.id) {
-      return { error: 'You can only close your own tickets' };
+    let nextPriority: Priority | null = null;
+    if (rawPriority) {
+      const parsed = z.nativeEnum(Priority).safeParse(rawPriority);
+      if (!parsed.success) return { error: 'Invalid priority' };
+      if (parsed.data !== ticket.priority) nextPriority = parsed.data;
     }
 
-    // ✅ Employee can only CLOSE when RESOLVED
-    if (user.role === 'EMPLOYEE' && status && status !== 'CLOSED') {
-      return { error: 'You can only close resolved tickets' };
+    const nextAssigneeId =
+      rawAssignee && rawAssignee !== ticket.assignedToId ? rawAssignee : null;
+
+    if (nextStatus && !canTransition(actor, ticket, nextStatus)) {
+      return {
+        error: `You cannot change the status from ${ticket.status} to ${nextStatus}`,
+      };
     }
 
-    const updateData: any = {};
-    const activityDetails: string[] = [];
+    if (nextPriority && !canChangePriority(actor, ticket)) {
+      return { error: 'You cannot change the priority' };
+    }
 
-    if (status) {
-      updateData.status = status;
-      activityDetails.push(`Status changed to ${status}`);
-    }
-    if (priority && user.role === 'MANAGER') {
-      updateData.priority = priority;
-      activityDetails.push(`Priority changed to ${priority}`);
-    }
-    if (assignedToId && user.role === 'MANAGER') {
-      updateData.assignedToId = assignedToId;
-      const assignedUser = await prisma.user.findUnique({ 
-        where: { id: assignedToId },
-        select: { id: true, name: true, email: true },
+    let assigneeName = '';
+    if (nextAssigneeId) {
+      if (!canAssign(actor, ticket)) {
+        return { error: 'You cannot assign this ticket' };
+      }
+
+      const assignee = await prisma.user.findUnique({
+        where: { id: nextAssigneeId },
+        select: {
+          name: true,
+          role: true,
+          isActive: true,
+          memberships: { select: { categoryId: true } },
+        },
       });
-      activityDetails.push(`Assigned to ${assignedUser?.name || 'unknown'}`);
+
+      const assigneeRef = assignee
+        ? {
+            role: assignee.role,
+            isActive: assignee.isActive,
+            categoryIds: assignee.memberships.map((m) => m.categoryId),
+          }
+        : null;
+
+      if (!assigneeRef || !canBeAssignee(assigneeRef, ticket)) {
+        return { error: 'Selected user cannot be assigned to this ticket' };
+      }
+
+      assigneeName = assignee?.name ?? '';
     }
 
-    const updatedTicket = await prisma.ticket.update({
-      where: { id: ticketId },
-      data: {
-        ...updateData,
-        activities: {
-          create: {
-            action: 'updated',
-            details: activityDetails.join(', '),
-            userId: user.id,
-          },
-        },
-      },
-      include: {
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-        assignedTo: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-        comments: {
-          include: {
-            author: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 10,
-        },
-        activities: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 20,
-        },
-      },
-    });
+    // Assigning an open ticket moves it to ASSIGNED automatically.
+    if (nextAssigneeId && (nextStatus ?? ticket.status) === 'OPEN') {
+      nextStatus = 'ASSIGNED';
+    }
+
+    if (nextStatus === 'ASSIGNED' && !(nextAssigneeId ?? ticket.assignedToId)) {
+      return { error: 'Assign a technical user first' };
+    }
+
+    if (!nextStatus && !nextPriority && !nextAssigneeId) {
+      return { error: 'No changes to save' };
+    }
+
+    const data: Prisma.TicketUpdateInput = {};
+    const activities: { action: string; details: string; userId: string }[] = [];
+    const now = new Date();
+
+    if (nextStatus) {
+      data.status = nextStatus;
+      activities.push({
+        action: 'STATUS_CHANGED',
+        details: `${ticket.status} -> ${nextStatus}`,
+        userId: session.id,
+      });
+
+      if (nextStatus === 'OPEN') {
+        data.assignedTo = { disconnect: true };
+        data.resolvedAt = null;
+        data.closedAt = null;
+      } else if (nextStatus === 'RESOLVED') {
+        data.resolvedAt = now;
+      } else if (nextStatus === 'CLOSED') {
+        data.closedAt = now;
+      }
+    }
+
+    if (nextPriority) {
+      data.priority = nextPriority;
+      activities.push({
+        action: 'PRIORITY_CHANGED',
+        details: `${ticket.priority} -> ${nextPriority}`,
+        userId: session.id,
+      });
+    }
+
+    if (nextAssigneeId) {
+      data.assignedTo = { connect: { id: nextAssigneeId } };
+      activities.push({
+        action: 'ASSIGNED',
+        details: assigneeName ? `Assigned to ${assigneeName}` : 'Assigned',
+        userId: session.id,
+      });
+    }
+
+    await prisma.$transaction([
+      prisma.ticket.update({ where: { id: ticketId }, data }),
+      ...activities.map((activity) =>
+        prisma.activity.create({
+          data: { ...activity, ticketId },
+        }),
+      ),
+    ]);
 
     revalidatePath(`/tickets/${ticketId}`);
-    revalidatePath('/dashboard');
     revalidatePath('/tickets');
-    return { success: true, ticket: updatedTicket };
-  } catch (error: any) {
+    revalidatePath('/dashboard');
+
+    return { success: true };
+  } catch (error) {
     console.error('Update ticket error:', error);
-    return { error: error.message || 'Failed to update ticket' };
+    return { error: 'Something went wrong' };
   }
 }
 
 export async function addCommentAction(ticketId: string, formData: FormData) {
-  const user = await getAuthUser();
-  const content = formData.get('content') as string;
+  const session = await getSession();
+  if (!session) return { error: 'Unauthorized' };
 
-  if (!content || content.trim().length < 1) {
-    return { error: 'Comment cannot be empty' };
-  }
+  const actor = toActor(session);
 
   try {
     const ticket = await prisma.ticket.findUnique({
       where: { id: ticketId },
-      select: { id: true, createdById: true },
+      select: {
+        id: true,
+        status: true,
+        createdById: true,
+        assignedToId: true,
+        categoryId: true,
+      },
     });
 
-    if (!ticket) throw new Error('Ticket not found');
-
-    // Check if user can comment
-    if (user.role === 'EMPLOYEE' && ticket.createdById !== user.id) {
-      return { error: 'You can only comment on your own tickets' };
+    if (!ticket || !canComment(actor, ticket)) {
+      return { error: 'Ticket not found' };
     }
 
-    const comment = await prisma.comment.create({
-      data: {
-        content: content.trim(),
-        ticketId,
-        authorId: user.id,
-      },
-      include: {
-        author: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-      },
-    });
+    const parsed = commentSchema.safeParse(String(formData.get('content') ?? ''));
+    if (!parsed.success) {
+      return { error: parsed.error.errors[0].message };
+    }
 
-    await prisma.activity.create({
-      data: {
-        action: 'commented',
-        details: `Comment added by ${user.email}`,
-        ticketId,
-        userId: user.id,
-      },
-    });
+    await prisma.$transaction([
+      prisma.comment.create({
+        data: {
+          content: parsed.data,
+          ticketId,
+          authorId: session.id,
+        },
+      }),
+      prisma.activity.create({
+        data: {
+          action: 'COMMENT_ADDED',
+          details: `Comment added by ${session.email}`,
+          ticketId,
+          userId: session.id,
+        },
+      }),
+    ]);
 
     revalidatePath(`/tickets/${ticketId}`);
-    return { success: true, comment };
+
+    return { success: true };
   } catch (error) {
     console.error('Add comment error:', error);
-    return { error: 'Failed to add comment' };
-  }
-}
-
-export async function getTickets(filters?: any) {
-  try {
-    const user = await getAuthUser();
-    
-    const where: any = {};
-    
-    if (user.role === 'EMPLOYEE') {
-      where.createdById = user.id;
-    } else if (user.role === 'TECHNICAL') {
-      where.assignedToId = user.id;
-    }
-
-    if (filters?.status) where.status = filters.status;
-    if (filters?.priority) where.priority = filters.priority;
-    if (filters?.category) where.category = filters.category;
-    if (filters?.assignedTo) where.assignedToId = filters.assignedTo;
-    if (filters?.search) {
-      where.OR = [
-        { title: { contains: filters.search, mode: 'insensitive' } },
-        { description: { contains: filters.search, mode: 'insensitive' } },
-      ];
-    }
-
-    const tickets = await prisma.ticket.findMany({
-      where,
-      include: {
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-        assignedTo: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-        category: true,
-        comments: {
-          include: {
-            author: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 10,
-        },
-        activities: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 20,
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    return tickets;
-  } catch (error) {
-    console.error('Get tickets error:', error);
-    return [];
-  }
-}
-
-export async function getTicketById(ticketId: string) {
-  try {
-    const user = await getAuthUser();
-    
-    const ticket = await prisma.ticket.findUnique({
-      where: { id: ticketId },
-      include: {
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-        assignedTo: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-        category: true,
-        comments: {
-          include: {
-            author: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-          },
-          orderBy: { createdAt: 'desc' },
-        },
-        activities: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-          },
-          orderBy: { createdAt: 'desc' },
-        },
-      },
-    });
-
-    if (!ticket) throw new Error('Ticket not found');
-    
-    if (user.role === 'EMPLOYEE' && ticket.createdById !== user.id) {
-      throw new Error('Unauthorized');
-    }
-    if (user.role === 'TECHNICAL' && ticket.assignedToId !== user.id) {
-      throw new Error('Unauthorized');
-    }
-
-    return ticket;
-  } catch (error) {
-    console.error('Get ticket by ID error:', error);
-    throw error;
-  }
-}
-
-// ✅ OPTIMIZED: Uses aggregate and groupBy instead of 8 separate count queries
-export async function getTicketStats() {
-  try {
-    const user = await getAuthUser();
-    
-    const where: any = {};
-    
-    if (user.role === 'EMPLOYEE') {
-      where.createdById = user.id;
-    } else if (user.role === 'TECHNICAL') {
-      where.assignedToId = user.id;
-    }
-
-    // ✅ Single query for total count
-    const totalCount = await prisma.ticket.count({ where });
-    const total = totalCount || 0;
-
-    // ✅ Single query for all status counts using groupBy
-    const statusCounts = await prisma.ticket.groupBy({
-      by: ['status'],
-      where,
-      _count: {
-        status: true,
-      },
-    });
-
-    // ✅ Single query for all priority counts using groupBy
-    const priorityCounts = await prisma.ticket.groupBy({
-      by: ['priority'],
-      where,
-      _count: {
-        priority: true,
-      },
-    });
-
-    // Build status map
-    const statusMap: Record<string, number> = {};
-    statusCounts.forEach(item => {
-      statusMap[item.status] = item._count.status || 0;
-    });
-
-    // Build priority map
-    const priorityMap: Record<string, number> = {};
-    priorityCounts.forEach(item => {
-      priorityMap[item.priority] = item._count.priority || 0;
-    });
-
-    return {
-      total,
-      open: statusMap['OPEN'] || 0,
-      assigned: statusMap['ASSIGNED'] || 0,
-      inProgress: statusMap['IN_PROGRESS'] || 0,
-      resolved: statusMap['RESOLVED'] || 0,
-      closed: statusMap['CLOSED'] || 0,
-      highPriority: priorityMap['HIGH'] || 0,
-      critical: priorityMap['CRITICAL'] || 0,
-    };
-  } catch (error) {
-    console.error('Get ticket stats error:', error);
-    return {
-      total: 0,
-      open: 0,
-      assigned: 0,
-      inProgress: 0,
-      resolved: 0,
-      closed: 0,
-      highPriority: 0,
-      critical: 0,
-    };
+    return { error: 'Something went wrong' };
   }
 }
