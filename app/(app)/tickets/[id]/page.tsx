@@ -35,7 +35,7 @@ export default async function TicketDetailPage({
         <div className="mb-6">
           <Link
             href="/tickets"
-            className="text-blue-600 hover:text-blue-800 flex items-center"
+            className="text-brand-700 hover:text-brand-800 flex items-center"
           >
             <ArrowLeft className="w-4 h-4 mr-1" />
             Back to Tickets
@@ -101,7 +101,7 @@ export default async function TicketDetailPage({
       <div className="mb-6">
         <Link
           href="/tickets"
-          className="text-blue-600 hover:text-blue-800 flex items-center"
+          className="text-brand-700 hover:text-brand-800 flex items-center"
         >
           <ArrowLeft className="w-4 h-4 mr-1" />
           Back to Tickets

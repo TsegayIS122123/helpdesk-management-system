@@ -30,7 +30,7 @@ export default function DashboardStats({ stats, role }: DashboardStatsProps) {
       icon: ClipboardList,
       color: "bg-blue-500",
       bg: "bg-blue-50",
-      text: "text-blue-600",
+      text: "text-brand-700",
     },
     {
       title: "Open",

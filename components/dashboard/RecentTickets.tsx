@@ -35,7 +35,7 @@ export default function RecentTickets({ tickets }: RecentTicketsProps) {
         <h2 className="text-lg font-semibold text-gray-800">Recent Tickets</h2>
         <Link
           href="/tickets"
-          className="text-sm text-blue-600 hover:text-blue-700 flex items-center"
+          className="text-sm text-brand-700 hover:text-blue-700 flex items-center"
         >
           View all <ChevronRight className="w-4 h-4 ml-1" />
         </Link>

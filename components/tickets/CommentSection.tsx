@@ -119,7 +119,7 @@ export default function CommentSection({
           value={content}
           onChange={(e) => setContent(e.target.value)}
           rows={3}
-          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent"
           placeholder={
             user.role === "MANAGER"
               ? "Add a comment (visible to all)..."
@@ -132,7 +132,7 @@ export default function CommentSection({
         <button
           type="submit"
           disabled={loading || !content.trim()}
-          className="mt-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
+          className="mt-2 bg-brand-700 text-white px-4 py-2 rounded-lg hover:bg-brand-800 transition disabled:opacity-50"
         >
           {loading ? "Posting..." : "Post Comment"}
         </button>

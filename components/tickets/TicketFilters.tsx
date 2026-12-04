@@ -75,7 +75,7 @@ export default function TicketFilters() {
                 setFilters((prev) => ({ ...prev, search: e.target.value }))
               }
               placeholder="Search tickets..."
-              className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent"
             />
           </div>
           <p className="text-xs text-gray-400 mt-1">Searching as you type...</p>
@@ -88,7 +88,7 @@ export default function TicketFilters() {
           <select
             value={filters.status}
             onChange={(e) => handleSelectChange("status", e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent"
           >
             <option value="">All Status</option>
             <option value="OPEN">Open</option>
@@ -106,7 +106,7 @@ export default function TicketFilters() {
           <select
             value={filters.priority}
             onChange={(e) => handleSelectChange("priority", e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent"
           >
             <option value="">All Priority</option>
             <option value="LOW">Low</option>
@@ -123,7 +123,7 @@ export default function TicketFilters() {
           <select
             value={filters.category}
             onChange={(e) => handleSelectChange("category", e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent"
           >
             <option value="">All Categories</option>
             <option value="IT_SUPPORT">IT Support</option>
