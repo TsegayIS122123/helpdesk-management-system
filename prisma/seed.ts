@@ -1,6 +1,40 @@
 import { PrismaClient, Role, Priority, Status } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 
+// Safety guard: never wipe a non-local database unless explicitly allowed.
+const databaseUrl = process.env.DATABASE_URL
+if (!databaseUrl) {
+  console.error('❌ DATABASE_URL is not set')
+  process.exit(1)
+}
+
+let databaseHost = ''
+try {
+  databaseHost = new URL(databaseUrl).hostname
+} catch {
+  console.error('❌ DATABASE_URL is not a valid URL')
+  process.exit(1)
+}
+
+if (
+  databaseHost !== 'localhost' &&
+  databaseHost !== '127.0.0.1' &&
+  process.env.ALLOW_DEMO_SEED !== 'true'
+) {
+  console.error('❌ Refusing to wipe a non-local database')
+  console.error(`   DATABASE_URL points at host "${databaseHost}".`)
+  console.error('   Set ALLOW_DEMO_SEED=true only if you really mean it.')
+  process.exit(1)
+}
+
+const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase()
+const adminPassword = process.env.ADMIN_PASSWORD
+
+if (!adminEmail || !adminPassword) {
+  console.error('❌ ADMIN_EMAIL and ADMIN_PASSWORD must be set in .env')
+  process.exit(1)
+}
+
 const prisma = new PrismaClient()
 
 const categories = [
@@ -13,7 +47,7 @@ const categories = [
 const seedData = {
   users: [
     // Admin
-    { email: 'admin@company.com', password: 'password123', name: 'Admin User', role: Role.ADMIN },
+    { email: adminEmail, password: adminPassword, name: 'Administrator', role: Role.ADMIN },
     // Managers
     { email: 'manager1@company.com', password: 'password123', name: 'John Manager', role: Role.MANAGER },
     { email: 'manager2@company.com', password: 'password123', name: 'Sarah Manager', role: Role.MANAGER },
@@ -175,6 +209,10 @@ async function main() {
   console.log(`👤 Created ${createdUsers.length} users`)
 
   const admin = createdUsers.find(u => u.role === Role.ADMIN)
+  if (!admin) {
+    throw new Error('Admin user was not created')
+  }
+  console.log(`👑 Admin account: ${admin.email}`)
   const managers = createdUsers.filter(u => u.role === Role.MANAGER)
   const technicals = createdUsers.filter(u => u.role === Role.TECHNICAL)
   const employees = createdUsers.filter(u => u.role === Role.EMPLOYEE)
