@@ -24,6 +24,7 @@ jobs:
         continue-on-error: true  # TODO: remove in Phase 1 after code cleanup
         run: npm run lint
       - name: Type check
-        continue-on-error: true  # TODO: remove in Phase 1 after code cleanup
         run: npm run typecheck
+      - name: Test
+        run: npm test
       - run: npm run build
