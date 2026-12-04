@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
+import { redirect } from 'next/navigation';
 import { Logo } from '@/components/ui/Logo';
 import { BRAND } from '@/lib/brand';
+import { getSession } from '@/lib/auth/session';
 
 const bullets = [
   'One queue for every team',
@@ -8,7 +10,10 @@ const bullets = [
   'AI assistance coming soon',
 ];
 
-export default function AuthLayout({ children }: { children: ReactNode }) {
+export default async function AuthLayout({ children }: { children: ReactNode }) {
+  const session = await getSession();
+  if (session) redirect('/dashboard');
+
   return (
     <div className="grid min-h-screen bg-surface lg:grid-cols-2">
       <div className="hidden flex-col justify-between bg-forest p-12 text-white lg:flex">

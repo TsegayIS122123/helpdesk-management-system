@@ -5,8 +5,8 @@ import { BRAND } from '@/lib/brand';
 const productLinks = [
   { href: '/auth/login', label: 'Sign in' },
   { href: '/auth/register', label: 'Get started' },
-  { href: '/#features', label: 'Features' },
-  { href: '/#solutions', label: 'Solutions' },
+  { href: '/features', label: 'Features' },
+  { href: '/solutions', label: 'Solutions' },
 ];
 
 export default function MarketingFooter() {
@@ -34,23 +34,25 @@ export default function MarketingFooter() {
             </ul>
           </div>
           <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-gray-300">Support</h3>
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-gray-300">
+              Support
+            </h3>
             <ul className="mt-4 space-y-2">
               <li>
-                <a
-                  href="mailto:support@intellidesk.local"
+                <Link
+                  href="/contact"
                   className="text-sm text-gray-300 hover:text-white transition-colors"
                 >
                   Contact us
-                </a>
+                </Link>
               </li>
               <li>
-                <a
-                  href="mailto:support@intellidesk.local"
+                <Link
+                  href="/privacy"
                   className="text-sm text-gray-300 hover:text-white transition-colors"
                 >
-                  Documentation
-                </a>
+                  Privacy
+                </Link>
               </li>
             </ul>
           </div>
@@ -59,7 +61,7 @@ export default function MarketingFooter() {
             <ul className="mt-4 space-y-2">
               <li>
                 <Link
-                  href="/#about"
+                  href="/about"
                   className="text-sm text-gray-300 hover:text-white transition-colors"
                 >
                   About
@@ -67,7 +69,7 @@ export default function MarketingFooter() {
               </li>
               <li>
                 <Link
-                  href="/#contact"
+                  href="/contact"
                   className="text-sm text-gray-300 hover:text-white transition-colors"
                 >
                   Contact
