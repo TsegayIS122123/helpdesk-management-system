@@ -11,15 +11,15 @@ const productLinks = [
 
 export default function MarketingFooter() {
   return (
-    <footer className="border-t border-gray-200 bg-forest text-white">
+    <footer className="border-t border-gray-200 bg-[#123b2d]">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-4">
           <div>
-            <Logo light className="mb-4" />
+            <Logo className="mb-4" />
             <p className="text-sm text-gray-300">{BRAND.description}</p>
           </div>
           <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-gray-300">Product</h3>
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-gray-200">Product</h3>
             <ul className="mt-4 space-y-2">
               {productLinks.map((link) => (
                 <li key={link.href}>
@@ -34,7 +34,7 @@ export default function MarketingFooter() {
             </ul>
           </div>
           <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-gray-300">
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-gray-200">
               Support
             </h3>
             <ul className="mt-4 space-y-2">
@@ -57,7 +57,7 @@ export default function MarketingFooter() {
             </ul>
           </div>
           <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-gray-300">Company</h3>
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-gray-200">Company</h3>
             <ul className="mt-4 space-y-2">
               <li>
                 <Link

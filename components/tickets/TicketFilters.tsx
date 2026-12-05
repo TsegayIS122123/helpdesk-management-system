@@ -15,15 +15,15 @@ export default function TicketFilters() {
     category: searchParams.get("category") || "",
   });
 
-  // Update filters when URL changes
+  // Sync filters when the URL changes (e.g. back/forward navigation).
+  const search = searchParams.get("search") || "";
+  const status = searchParams.get("status") || "";
+  const priority = searchParams.get("priority") || "";
+  const category = searchParams.get("category") || "";
   useEffect(() => {
-    setFilters({
-      search: searchParams.get("search") || "",
-      status: searchParams.get("status") || "",
-      priority: searchParams.get("priority") || "",
-      category: searchParams.get("category") || "",
-    });
-  }, [searchParams]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional URL -> form sync
+    setFilters({ search, status, priority, category });
+  }, [search, status, priority, category]);
 
   // Auto-apply filters when they change
   const applyFilters = useCallback(() => {

@@ -4,11 +4,32 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { addCommentAction } from "@/app/actions/tickets";
 
+interface CommentAuthor {
+  name: string;
+}
+
+interface Comment {
+  id: string;
+  content: string;
+  createdAt: string | Date;
+  author: CommentAuthor;
+}
+
+interface CommentUser {
+  id: string;
+  role: string;
+}
+
+interface CommentTicket {
+  assignedToId?: string | null;
+  createdById?: string;
+}
+
 interface CommentSectionProps {
   ticketId: string;
-  comments: any[];
-  user: any;
-  ticket: any;
+  comments: Comment[];
+  user: CommentUser;
+  ticket: CommentTicket;
 }
 
 export default function CommentSection({
@@ -36,7 +57,7 @@ export default function CommentSection({
           {comments.length === 0 ? (
             <p className="text-gray-500 text-sm">No comments yet</p>
           ) : (
-            comments.map((comment: any) => (
+            comments.map((comment) => (
               <div key={comment.id} className="bg-gray-50 p-4 rounded-lg">
                 <div className="flex items-start justify-between">
                   <div>
@@ -75,7 +96,7 @@ export default function CommentSection({
         router.refresh();
         setLoading(false);
       }
-    } catch (err) {
+    } catch {
       setError("Failed to add comment");
       setLoading(false);
     }
@@ -89,7 +110,7 @@ export default function CommentSection({
         {comments.length === 0 ? (
           <p className="text-gray-500 text-sm">No comments yet</p>
         ) : (
-          comments.map((comment: any) => (
+          comments.map((comment) => (
             <div key={comment.id} className="bg-gray-50 p-4 rounded-lg">
               <div className="flex items-start justify-between">
                 <div>

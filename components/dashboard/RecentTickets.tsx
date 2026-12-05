@@ -3,8 +3,18 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 
+interface RecentTicket {
+  id: string;
+  number: number;
+  title: string;
+  status: string;
+  priority: string;
+  createdAt: string | Date;
+  createdBy: { name: string };
+}
+
 interface RecentTicketsProps {
-  tickets: any[];
+  tickets: RecentTicket[];
 }
 
 export default function RecentTickets({ tickets }: RecentTicketsProps) {

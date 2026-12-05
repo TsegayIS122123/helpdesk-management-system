@@ -7,10 +7,29 @@ import { updateTicketAction } from "@/app/actions/tickets";
 const statusOptions = ["OPEN", "ASSIGNED", "IN_PROGRESS", "RESOLVED", "CLOSED"];
 const priorityOptions = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
+interface TicketForUpdate {
+  id: string;
+  status: string;
+  priority: string;
+  assignedToId?: string | null;
+  createdById?: string;
+}
+
+interface UpdateUser {
+  id: string;
+  role: string;
+}
+
+interface TechnicalUser {
+  id: string;
+  name: string;
+  email: string;
+}
+
 interface TicketUpdateFormProps {
-  ticket: any;
-  user: any;
-  technicalUsers: any[];
+  ticket: TicketForUpdate;
+  user: UpdateUser;
+  technicalUsers: TechnicalUser[];
 }
 
 export default function TicketUpdateForm({
@@ -58,7 +77,7 @@ export default function TicketUpdateForm({
         router.refresh();
         setLoading(false);
       }
-    } catch (err) {
+    } catch {
       setError("Something went wrong");
       setLoading(false);
     }
@@ -149,7 +168,7 @@ export default function TicketUpdateForm({
                 defaultValue={ticket.assignedToId || ""}
               >
                 <option value="">Unassigned</option>
-                {technicalUsers.map((tech: any) => (
+                {technicalUsers.map((tech) => (
                   <option key={tech.id} value={tech.id}>
                     {tech.name} ({tech.email})
                   </option>

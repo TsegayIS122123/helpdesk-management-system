@@ -1,10 +1,24 @@
 import { getTicketById } from "@/app/actions/tickets";
-import { getAuthenticatedUser, getUsersByRole } from "@/app/actions/auth";
-import { redirect } from "next/navigation";
+import { getAuthenticatedUser } from "@/app/actions/auth";
+import { redirect, notFound } from "next/navigation";
+import { canViewTicket, type Actor } from "@/lib/auth/permissions";
+import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { ArrowLeft, User, Calendar, Tag, AlertCircle } from "lucide-react";
 import TicketUpdateForm from "@/components/tickets/TicketUpdateForm";
 import CommentSection from "@/components/tickets/CommentSection";
+
+async function getTechnicalUsersForCategory(categoryId: string) {
+  return prisma.user.findMany({
+    where: {
+      role: "TECHNICAL",
+      isActive: true,
+      memberships: { some: { categoryId } },
+    },
+    select: { id: true, name: true, email: true, role: true },
+    orderBy: { name: "asc" },
+  });
+}
 
 export default async function TicketDetailPage({
   params,
@@ -26,53 +40,23 @@ export default async function TicketDetailPage({
   const user = await getAuthenticatedUser();
   if (!user) redirect("/auth/login");
 
-  let ticket;
-  try {
-    ticket = await getTicketById(ticketId);
-  } catch (error: any) {
-    return (
-      <div className="p-6 max-w-7xl mx-auto">
-        <div className="mb-6">
-          <Link
-            href="/tickets"
-            className="text-brand-700 hover:text-brand-800 flex items-center"
-          >
-            <ArrowLeft className="w-4 h-4 mr-1" />
-            Back to Tickets
-          </Link>
-        </div>
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
-          {error.message || "Ticket not found. It may have been deleted."}
-        </div>
-      </div>
-    );
-  }
+  const ticket = await getTicketById(ticketId);
 
-  // Get technical users for assignment (only if user is Manager)
+  // Get technical users for assignment (only users in this ticket's category)
   let technicalUsers: { id: string; name: string; email: string; role: string }[] = [];
   if (user.role === "MANAGER") {
-    technicalUsers = await getUsersByRole("TECHNICAL");
+    technicalUsers = await getTechnicalUsersForCategory(ticket.categoryId);
   }
 
-  // Role-based permissions
-  const canManageAll = user.role === "MANAGER";
-  const isTechnical = user.role === "TECHNICAL";
-  const isEmployee = user.role === "EMPLOYEE";
+  // Role-based permissions via the shared permissions logic
+  const actor: Actor = {
+    id: user.id,
+    role: user.role,
+    categoryIds: user.categoryIds ?? [],
+  };
 
-  // Check if user can view this ticket
-  const canViewTicket =
-    canManageAll ||
-    (isTechnical && ticket.assignedToId === user.id) ||
-    (isEmployee && ticket.createdById === user.id);
-
-  if (!canViewTicket) {
-    return (
-      <div className="p-6 max-w-7xl mx-auto">
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
-          You don't have permission to view this ticket.
-        </div>
-      </div>
-    );
+  if (!canViewTicket(actor, ticket)) {
+    notFound();
   }
 
   const getStatusColor = (status: string) => {
@@ -208,7 +192,7 @@ export default async function TicketDetailPage({
             {ticket.activities.length === 0 ? (
               <p className="text-gray-500 text-sm">No activities yet</p>
             ) : (
-              ticket.activities.map((activity: any) => (
+              ticket.activities.map((activity) => (
                 <div
                   key={activity.id}
                   className="flex items-start space-x-3 text-sm"

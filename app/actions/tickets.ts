@@ -73,14 +73,20 @@ function toActor(session: SessionUser): Actor {
   };
 }
 
+export type TicketListItem = Prisma.TicketGetPayload<{
+  include: typeof TICKET_LIST_INCLUDE;
+}>;
+
 export async function getTickets(filters?: {
   status?: string;
   priority?: string;
   category?: string;
   search?: string;
-}) {
+  page?: number;
+  limit?: number;
+}): Promise<{ tickets: TicketListItem[]; total: number }> {
   const session = await getSession();
-  if (!session) return [];
+  if (!session) return { tickets: [], total: 0 };
 
   const actor = toActor(session);
   const clauses: Prisma.TicketWhereInput[] = [];
@@ -97,7 +103,7 @@ export async function getTickets(filters?: {
 
   const category = filters?.category?.trim();
   if (category) {
-    const slug = category.toLowerCase().replace(/_/g, '-');
+    const slug = category.toLowerCase().replace(/_/g, "-");
     clauses.push({
       category: { OR: [{ id: category }, { slug: category }, { slug }] },
     });
@@ -107,18 +113,28 @@ export async function getTickets(filters?: {
   if (search) {
     clauses.push({
       OR: [
-        { title: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
+        { title: { contains: search, mode: "insensitive" } },
+        { description: { contains: search, mode: "insensitive" } },
       ],
     });
   }
 
-  return prisma.ticket.findMany({
-    where: { AND: [ticketVisibilityWhere(actor), ...clauses] },
+  const page = Math.max(1, Math.floor(filters?.page ?? 1));
+  const limit = Math.min(100, Math.max(1, Math.floor(filters?.limit ?? 10)));
+
+  const where = { AND: [ticketVisibilityWhere(actor), ...clauses] } as Prisma.TicketWhereInput;
+
+  const tickets = await prisma.ticket.findMany({
+    where,
     include: TICKET_LIST_INCLUDE,
-    orderBy: { createdAt: 'desc' },
-    take: 200,
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    skip: (page - 1) * limit,
   });
+
+  const total = await prisma.ticket.count({ where });
+
+  return { tickets, total };
 }
 
 export async function getTicketById(id: string) {
@@ -177,6 +193,90 @@ export async function getTicketStats() {
     critical: priorityMap['CRITICAL'] || 0,
   };
 }
+export async function getDashboardData() {
+  const session = await getSession();
+  if (!session) return null;
+
+  const actor = toActor(session);
+  const where = ticketVisibilityWhere(actor);
+
+  const empty = {
+    tickets: [] as TicketListItem[],
+    counts: {} as Record<string, number>,
+    total: 0,
+    unassigned: 0,
+    inProgress: 0,
+    categoryBreakdown: [] as { name: string; count: number }[],
+    users: 0,
+    activeCategories: 0,
+    recent: [] as TicketListItem[],
+  };
+
+  try {
+    const statusCounts = await prisma.ticket.groupBy({
+      by: ["status"],
+      where,
+      _count: { status: true },
+    });
+    const counts: Record<string, number> = {};
+    statusCounts.forEach((item) => {
+      counts[item.status] = item._count.status || 0;
+    });
+
+    const total = await prisma.ticket.count({ where });
+
+    if (actor.role === "EMPLOYEE") {
+      return {
+        ...empty,
+        counts,
+        total,
+        recent: (await getTickets({ page: 1, limit: 5 })).tickets,
+      };
+    }
+
+    if (actor.role === "TECHNICAL") {
+      const recent = await prisma.ticket.findMany({
+        where,
+        include: TICKET_LIST_INCLUDE,
+        orderBy: { createdAt: "desc" },
+        take: 5,
+      });
+      return { ...empty, counts, total, recent };
+    }
+
+    if (actor.role === "MANAGER") {
+      const [categoryBreakdown, unassigned, inProgress] = await Promise.all([
+        prisma.ticket.groupBy({
+          by: ["categoryId"],
+          where,
+          _count: { categoryId: true },
+        }),
+        prisma.ticket.count({ where: { ...where, assignedToId: null } }),
+        prisma.ticket.count({ where: { ...where, status: "IN_PROGRESS" } }),
+      ]);
+      const categories = await prisma.category.findMany({
+        where: { id: { in: categoryBreakdown.map((c) => c.categoryId) } },
+        select: { name: true },
+      });
+      const breakdown = categoryBreakdown.map((c, i) => ({
+        name: categories[i]?.name ?? "Unknown",
+        count: c._count.categoryId || 0,
+      }));
+      return { ...empty, counts, total, unassigned, inProgress, categoryBreakdown: breakdown };
+    }
+
+    // ADMIN: never expose ticket contents.
+    const [users, activeCategories] = await Promise.all([
+      prisma.user.count(),
+      prisma.category.count({ where: { isActive: true } }),
+    ]);
+    return { ...empty, total, users, activeCategories };
+  } catch (error) {
+    console.error("Dashboard data error:", error);
+    return null;
+  }
+}
+
 export async function createTicketAction(formData: FormData) {
   const session = await getSession();
   if (!session) return { error: 'Unauthorized' };

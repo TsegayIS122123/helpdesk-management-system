@@ -258,7 +258,7 @@ export default function LandingPage() {
       </section>
 
       {/* Categories */}
-      <section>
+      <section className="bg-surface border-y border-gray-200">
         <div className={sectionClassName}>
           <h2 className={h2ClassName}>One desk for every team</h2>
           <p className={leadClassName}>
@@ -311,7 +311,7 @@ export default function LandingPage() {
       </section>
 
       {/* Roles */}
-      <section>
+      <section className="bg-surface border-y border-gray-200">
         <div className={sectionClassName}>
           <h2 className={h2ClassName}>Built for every role</h2>
           <p className={leadClassName}>
@@ -366,7 +366,7 @@ export default function LandingPage() {
       </section>
 
       {/* AI */}
-      <section>
+      <section className="bg-surface border-y border-gray-200">
         <div className={sectionClassName}>
           <Badge className="bg-brand-50 text-brand-800">
             <Sparkles className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
@@ -429,14 +429,14 @@ export default function LandingPage() {
       </section>
 
       {/* Final CTA */}
-      <section className="bg-forest text-white">
+      <section className="bg-surface text-ink">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
           <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-center">
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
               Ready to bring every request into one place?
             </h2>
             <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-              <Link href="/auth/register" className={buttonClasses({})}>
+              <Link href="/auth/register" className={buttonClasses({ variant: 'primary' })}>
                 Get started
               </Link>
               <Link href="/contact" className={buttonClasses({ variant: 'secondary' })}>
