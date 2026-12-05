@@ -1,148 +1,160 @@
-"use client";
+import Link from 'next/link';
+import { Search } from 'lucide-react';
+import { Field, Input, Select } from '@/components/ui/Field';
+import { Button, buttonClasses } from '@/components/ui/Button';
+import { priorityLabels, priorityOrder, statusLabels, statusOrder } from '@/lib/labels';
+import type { Priority, Status } from '@prisma/client';
 
-import { useState, useEffect, useCallback } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Search, X } from "lucide-react";
+export interface TicketFilterValues {
+  q?: string;
+  status?: string;
+  priority?: string;
+  category?: string;
+  assignee?: string;
+  sort?: string;
+  view?: string;
+}
 
-export default function TicketFilters() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
+export interface TicketFiltersProps {
+  current: TicketFilterValues;
+  categories: { id: string; name: string; slug: string }[];
+  technicians?: { id: string; name: string; email: string }[];
+  showAssignee?: boolean;
+}
 
-  const [filters, setFilters] = useState({
-    search: searchParams.get("search") || "",
-    status: searchParams.get("status") || "",
-    priority: searchParams.get("priority") || "",
-    category: searchParams.get("category") || "",
-  });
+const sortOptions = [
+  { value: 'newest', label: 'Newest first' },
+  { value: 'oldest', label: 'Oldest first' },
+  { value: 'priority', label: 'Priority' },
+  { value: 'updated', label: 'Recently updated' },
+];
 
-  // Sync filters when the URL changes (e.g. back/forward navigation).
-  const search = searchParams.get("search") || "";
-  const status = searchParams.get("status") || "";
-  const priority = searchParams.get("priority") || "";
-  const category = searchParams.get("category") || "";
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional URL -> form sync
-    setFilters({ search, status, priority, category });
-  }, [search, status, priority, category]);
-
-  // Auto-apply filters when they change
-  const applyFilters = useCallback(() => {
-    const params = new URLSearchParams();
-    Object.entries(filters).forEach(([key, value]) => {
-      if (value) params.set(key, value);
-    });
-    const queryString = params.toString();
-    router.push(`/tickets${queryString ? `?${queryString}` : ""}`);
-  }, [filters, router]);
-
-  // Debounce search to avoid too many requests
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      applyFilters();
-    }, 300); // 300ms delay for search
-
-    return () => clearTimeout(timer);
-  }, [filters.search, applyFilters]);
-
-  // Apply filters immediately for dropdown changes
-  const handleSelectChange = (key: string, value: string) => {
-    setFilters((prev) => ({ ...prev, [key]: value }));
-    // Apply immediately for dropdowns
-    setTimeout(() => applyFilters(), 0);
-  };
-
-  const clearFilters = () => {
-    setFilters({ search: "", status: "", priority: "", category: "" });
-    router.push("/tickets");
-  };
-
+export default function TicketFilters({
+  current,
+  categories,
+  technicians = [],
+  showAssignee = false,
+}: TicketFiltersProps) {
   const hasActiveFilters =
-    filters.search || filters.status || filters.priority || filters.category;
+    current.q || current.status || current.priority || current.category || current.assignee;
 
   return (
-    <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-100 mb-6">
-      <div className="flex flex-wrap gap-4 items-end">
-        <div className="flex-1 min-w-[200px]">
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Search
-          </label>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input
-              type="text"
-              value={filters.search}
-              onChange={(e) =>
-                setFilters((prev) => ({ ...prev, search: e.target.value }))
-              }
-              placeholder="Search tickets..."
-              className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent"
-            />
-          </div>
-          <p className="text-xs text-gray-400 mt-1">Searching as you type...</p>
+    <form
+      method="get"
+      action="/tickets"
+      className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
+    >
+      {current.view === 'board' && <input type="hidden" name="view" value="board" />}
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="sm:col-span-2">
+          <Field id="q" label="Search">
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
+                aria-hidden="true"
+              />
+              <Input
+                id="q"
+                name="q"
+                type="search"
+                defaultValue={current.q ?? ''}
+                placeholder="Title or description"
+                className="pl-9"
+              />
+            </div>
+          </Field>
         </div>
 
-        <div className="min-w-[150px]">
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Status
-          </label>
-          <select
-            value={filters.status}
-            onChange={(e) => handleSelectChange("status", e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent"
-          >
-            <option value="">All Status</option>
-            <option value="OPEN">Open</option>
-            <option value="ASSIGNED">Assigned</option>
-            <option value="IN_PROGRESS">In Progress</option>
-            <option value="RESOLVED">Resolved</option>
-            <option value="CLOSED">Closed</option>
-          </select>
-        </div>
+        <Field id="status" label="Status">
+          <Select id="status" name="status" defaultValue={current.status ?? ''}>
+            <option value="">All statuses</option>
+            {statusOrder.map((status: Status) => (
+              <option key={status} value={status}>
+                {statusLabels[status]}
+              </option>
+            ))}
+          </Select>
+        </Field>
 
-        <div className="min-w-[150px]">
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Priority
-          </label>
-          <select
-            value={filters.priority}
-            onChange={(e) => handleSelectChange("priority", e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent"
-          >
-            <option value="">All Priority</option>
-            <option value="LOW">Low</option>
-            <option value="MEDIUM">Medium</option>
-            <option value="HIGH">High</option>
-            <option value="CRITICAL">Critical</option>
-          </select>
-        </div>
+        <Field id="priority" label="Priority">
+          <Select id="priority" name="priority" defaultValue={current.priority ?? ''}>
+            <option value="">All priorities</option>
+            {priorityOrder.map((priority: Priority) => (
+              <option key={priority} value={priority}>
+                {priorityLabels[priority]}
+              </option>
+            ))}
+          </Select>
+        </Field>
 
-        <div className="min-w-[150px]">
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Category
-          </label>
-          <select
-            value={filters.category}
-            onChange={(e) => handleSelectChange("category", e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent"
-          >
-            <option value="">All Categories</option>
-            <option value="IT_SUPPORT">IT Support</option>
-            <option value="FACILITIES">Facilities</option>
-            <option value="HR">HR</option>
-            <option value="OTHER">Other</option>
-          </select>
-        </div>
+        <Field id="category" label="Category">
+          <Select id="category" name="category" defaultValue={current.category ?? ''}>
+            <option value="">All categories</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.slug}>
+                {category.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
 
-        {hasActiveFilters && (
-          <button
-            onClick={clearFilters}
-            className="flex items-center px-4 py-2 text-sm text-red-600 hover:text-red-800 hover:bg-red-50 rounded-lg transition"
-          >
-            <X className="w-4 h-4 mr-1" />
-            Clear All Filters
-          </button>
+        {showAssignee ? (
+          <Field id="assignee" label="Assignee">
+            <Select id="assignee" name="assignee" defaultValue={current.assignee ?? ''}>
+              <option value="">All assignees</option>
+              <option value="unassigned">Unassigned</option>
+              {technicians.map((technician) => (
+                <option key={technician.id} value={technician.id}>
+                  {technician.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : (
+          <Field id="sort" label="Sort by">
+            <Select id="sort" name="sort" defaultValue={current.sort ?? 'newest'}>
+              {sortOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
         )}
       </div>
-    </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-gray-500">Set your filters, then select Apply.</p>
+        <div className="flex items-center gap-2">
+          {hasActiveFilters && (
+            <Link href="/tickets" className={buttonClasses({ variant: 'secondary', size: 'sm' })}>
+              Clear filters
+            </Link>
+          )}
+          <Button type="submit" size="sm">
+            Apply filters
+          </Button>
+        </div>
+      </div>
+
+      {showAssignee && (
+        <div className="mt-3 border-t border-gray-100 pt-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            <div className="lg:col-span-5">
+              <Field id="sort" label="Sort by">
+                <Select id="sort" name="sort" defaultValue={current.sort ?? 'newest'}>
+                  {sortOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+          </div>
+        </div>
+      )}
+    </form>
   );
 }

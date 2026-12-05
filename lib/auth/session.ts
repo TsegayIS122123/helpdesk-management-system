@@ -10,6 +10,7 @@ export type SessionUser = {
   name: string;
   role: Role;
   categoryIds: string[];
+  mustChangePassword: boolean;
 };
 
 export const getSession = cache(async (): Promise<SessionUser | null> => {
@@ -26,6 +27,7 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
       name: true,
       role: true,
       isActive: true,
+      mustChangePassword: true,
       memberships: { select: { categoryId: true } },
     },
   });
@@ -37,6 +39,7 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
     name: user.name,
     role: user.role,
     categoryIds: user.memberships.map((m) => m.categoryId),
+    mustChangePassword: user.mustChangePassword,
   };
 });
 

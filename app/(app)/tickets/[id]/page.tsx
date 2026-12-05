@@ -1,24 +1,29 @@
-import { getTicketById } from "@/app/actions/tickets";
-import { getAuthenticatedUser } from "@/app/actions/auth";
-import { redirect, notFound } from "next/navigation";
-import { canViewTicket, type Actor } from "@/lib/auth/permissions";
-import { prisma } from "@/lib/prisma";
-import Link from "next/link";
-import { ArrowLeft, User, Calendar, Tag, AlertCircle } from "lucide-react";
-import TicketUpdateForm from "@/components/tickets/TicketUpdateForm";
-import CommentSection from "@/components/tickets/CommentSection";
+import type { Metadata } from 'next';
+import { getTicketById } from '@/app/actions/tickets';
+import { getAuthenticatedUser } from '@/app/actions/auth';
+import { prisma } from '@/lib/prisma';
+import { redirect, notFound } from 'next/navigation';
+import Link from 'next/link';
+import { ArrowLeft, User, Calendar, Tag, Clock, MessageSquareText } from 'lucide-react';
+import TicketUpdateForm from '@/components/tickets/TicketUpdateForm';
+import CommentSection from '@/components/tickets/CommentSection';
+import { StatusBadge, PriorityBadge } from '@/components/ui/Badge';
+import { Card } from '@/components/ui/Card';
+import { buttonClasses } from '@/components/ui/Button';
+import { timeAgo } from '@/lib/utils/helpers';
 
-async function getTechnicalUsersForCategory(categoryId: string) {
-  return prisma.user.findMany({
-    where: {
-      role: "TECHNICAL",
-      isActive: true,
-      memberships: { some: { categoryId } },
-    },
-    select: { id: true, name: true, email: true, role: true },
-    orderBy: { name: "asc" },
-  });
-}
+export const metadata: Metadata = {
+  title: 'Ticket details',
+  description: 'View a help desk ticket, its activity timeline and comments.',
+};
+
+const actionLabels: Record<string, string> = {
+  created: 'created this ticket',
+  STATUS_CHANGED: 'changed the status',
+  PRIORITY_CHANGED: 'changed the priority',
+  ASSIGNED: 'updated the assignment',
+  COMMENT_ADDED: 'added a comment',
+};
 
 export default async function TicketDetailPage({
   params,
@@ -26,193 +31,210 @@ export default async function TicketDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id: ticketId } = await params;
-
-  if (!ticketId) {
-    return (
-      <div className="p-6 max-w-7xl mx-auto">
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
-          Invalid ticket ID
-        </div>
-      </div>
-    );
-  }
+  if (!ticketId) notFound();
 
   const user = await getAuthenticatedUser();
-  if (!user) redirect("/auth/login");
+  if (!user) redirect('/auth/login');
 
-  const ticket = await getTicketById(ticketId);
-
-  // Get technical users for assignment (only users in this ticket's category)
-  let technicalUsers: { id: string; name: string; email: string; role: string }[] = [];
-  if (user.role === "MANAGER") {
-    technicalUsers = await getTechnicalUsersForCategory(ticket.categoryId);
-  }
-
-  // Role-based permissions via the shared permissions logic
-  const actor: Actor = {
-    id: user.id,
-    role: user.role,
-    categoryIds: user.categoryIds ?? [],
-  };
-
-  if (!canViewTicket(actor, ticket)) {
+  let ticket: Awaited<ReturnType<typeof getTicketById>>;
+  try {
+    ticket = await getTicketById(ticketId);
+  } catch {
     notFound();
   }
 
-  const getStatusColor = (status: string) => {
-    const colors = {
-      OPEN: "bg-yellow-100 text-yellow-800",
-      ASSIGNED: "bg-blue-100 text-blue-800",
-      IN_PROGRESS: "bg-purple-100 text-purple-800",
-      RESOLVED: "bg-green-100 text-green-800",
-      CLOSED: "bg-gray-100 text-gray-800",
-    };
-    return colors[status as keyof typeof colors] || "bg-gray-100 text-gray-800";
-  };
-
-  const getPriorityColor = (priority: string) => {
-    const colors = {
-      LOW: "text-gray-500",
-      MEDIUM: "text-yellow-500",
-      HIGH: "text-orange-500",
-      CRITICAL: "text-red-500",
-    };
-    return colors[priority as keyof typeof colors] || "text-gray-500";
-  };
+  let technicalUsers: { id: string; name: string; email: string; role: string }[] = [];
+  if (user.role === 'MANAGER') {
+    technicalUsers = await prisma.user.findMany({
+      where: {
+        role: 'TECHNICAL',
+        isActive: true,
+        memberships: { some: { categoryId: ticket.categoryId } },
+      },
+      select: { id: true, name: true, email: true, role: true },
+      orderBy: { name: 'asc' },
+    });
+  }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      <div className="mb-6">
-        <Link
-          href="/tickets"
-          className="text-brand-700 hover:text-brand-800 flex items-center"
-        >
-          <ArrowLeft className="w-4 h-4 mr-1" />
-          Back to Tickets
+    <div className="flex flex-col gap-6">
+      <nav aria-label="Breadcrumb" className="text-sm">
+        <ol className="flex items-center gap-2 text-gray-500">
+          <li>
+            <Link href="/tickets" className="hover:text-brand-700">
+              Tickets
+            </Link>
+          </li>
+          <li aria-hidden="true">/</li>
+          <li className="font-medium text-ink">#{ticket.number}</li>
+        </ol>
+      </nav>
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold text-ink">{ticket.title}</h1>
+            <StatusBadge status={ticket.status} />
+            <PriorityBadge priority={ticket.priority} />
+          </div>
+          <p className="mt-2 flex flex-wrap items-center gap-3 text-sm text-gray-500">
+            <span className="flex items-center gap-1">
+              <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+              {ticket.category?.name || 'Uncategorized'}
+            </span>
+            <span className="flex items-center gap-1">
+              <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+              Created {timeAgo(ticket.createdAt)}
+            </span>
+            <span className="flex items-center gap-1">
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              Updated {timeAgo(ticket.updatedAt)}
+            </span>
+          </p>
+        </div>
+        <Link href="/tickets" className={buttonClasses({ variant: 'secondary' })}>
+          <ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" />
+          Back to tickets
         </Link>
       </div>
 
-      <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-6">
-        {/* Header */}
-        <div className="flex items-start justify-between mb-6">
-          <div>
-            <div className="flex items-center space-x-3">
-              <h1 className="text-2xl font-bold text-gray-800">
-                {ticket.title}
-              </h1>
-              <span
-                className={`px-2 py-1 text-xs rounded-full ${getStatusColor(ticket.status)}`}
-              >
-                {ticket.status}
-              </span>
-            </div>
-            <p className="text-sm text-gray-500 mt-1 flex items-center">
-              <Tag className="w-3 h-3 mr-1" />
-              #{ticket.number} •
-              <Calendar className="w-3 h-3 ml-2 mr-1" />
-              Created {new Date(ticket.createdAt).toLocaleDateString()}
-            </p>
-          </div>
-          <div className="flex items-center space-x-2">
-            <span
-              className={`text-sm font-medium ${getPriorityColor(ticket.priority)}`}
-            >
-              <AlertCircle className="w-4 h-4 inline mr-1" />
-              {ticket.priority}
-            </span>
-            <span className="text-sm text-gray-500 bg-gray-100 px-2 py-1 rounded">
-              {ticket.category?.name?.replace(/_/g, ' ') || 'Uncategorized'}
-            </span>
-          </div>
-        </div>
-
-        {/* Details Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6 p-4 bg-gray-50 rounded-lg">
-          <div>
-            <p className="text-sm font-medium text-gray-500">Created By</p>
-            <div className="flex items-center mt-1">
-              <User className="w-4 h-4 text-gray-400 mr-1" />
-              <p className="text-sm">{ticket.createdBy.name}</p>
-            </div>
-            <p className="text-xs text-gray-400 ml-5">
-              {ticket.createdBy.email}
-            </p>
-          </div>
-          <div>
-            <p className="text-sm font-medium text-gray-500">Assigned To</p>
-            {ticket.assignedTo ? (
-              <>
-                <div className="flex items-center mt-1">
-                  <User className="w-4 h-4 text-gray-400 mr-1" />
-                  <p className="text-sm">{ticket.assignedTo.name}</p>
-                </div>
-                <p className="text-xs text-gray-400 ml-5">
-                  {ticket.assignedTo.email}
-                </p>
-              </>
-            ) : (
-              <p className="text-sm text-gray-400 mt-1">Not assigned</p>
-            )}
-          </div>
-        </div>
-
-        {/* Description */}
-        <div className="mb-6">
-          <h2 className="text-sm font-medium text-gray-500 mb-2">
-            Description
-          </h2>
-          <div className="bg-gray-50 p-4 rounded-lg">
-            <p className="text-gray-700 whitespace-pre-wrap">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="flex flex-col gap-6 lg:col-span-2">
+          <Card className="p-5">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+              Description
+            </h2>
+            <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-gray-700">
               {ticket.description}
             </p>
-          </div>
+          </Card>
+
+          <TicketUpdateForm ticket={ticket} user={user} technicalUsers={technicalUsers} />
+
+          <Card className="p-5">
+            <CommentSection
+              ticketId={ticket.id}
+              comments={ticket.comments}
+              user={user}
+              ticket={ticket}
+            />
+          </Card>
         </div>
 
-        {/* ✅ UPDATE TICKET SECTION - Role-based */}
-        <TicketUpdateForm
-          ticket={ticket}
-          user={user}
-          technicalUsers={technicalUsers}
-        />
-
-        {/* Comments Section - Role-based */}
-        <CommentSection
-          ticketId={ticket.id}
-          comments={ticket.comments}
-          user={user}
-          ticket={ticket}
-        />
-
-        {/* Activity Timeline */}
-        <div className="mt-8 border-t border-gray-200 pt-6">
-          <h3 className="text-lg font-semibold text-gray-800 mb-4">
-            Activity Timeline
-          </h3>
-          <div className="space-y-3">
-            {ticket.activities.length === 0 ? (
-              <p className="text-gray-500 text-sm">No activities yet</p>
-            ) : (
-              ticket.activities.map((activity) => (
-                <div
-                  key={activity.id}
-                  className="flex items-start space-x-3 text-sm"
-                >
-                  <div className="min-w-[80px] text-gray-400">
-                    {new Date(activity.createdAt).toLocaleTimeString()}
-                  </div>
-                  <div className="flex-1">
-                    <span className="font-medium">{activity.user.name}</span>
-                    <span className="text-gray-600"> {activity.action}</span>
-                    {activity.details && (
-                      <span className="text-gray-500">
-                        : {activity.details}
+        <div className="flex flex-col gap-6">
+          <Card className="p-5">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Details</h2>
+            <dl className="mt-4 space-y-4 text-sm">
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">
+                  Created by
+                </dt>
+                <dd className="mt-1 flex items-center gap-2">
+                  <User className="h-4 w-4 text-gray-400" aria-hidden="true" />
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium text-ink">{ticket.createdBy.name}</span>
+                    <span className="block truncate text-xs text-gray-500">
+                      {ticket.createdBy.email}
+                    </span>
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">
+                  Assigned to
+                </dt>
+                <dd className="mt-1">
+                  {ticket.assignedTo ? (
+                    <span className="flex items-center gap-2">
+                      <User className="h-4 w-4 text-gray-400" aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-ink">
+                          {ticket.assignedTo.name}
+                        </span>
+                        <span className="block truncate text-xs text-gray-500">
+                          {ticket.assignedTo.email}
+                        </span>
                       </span>
-                    )}
-                  </div>
+                    </span>
+                  ) : (
+                    <span className="text-gray-500">Not assigned yet</span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">
+                  Created
+                </dt>
+                <dd className="mt-1 text-gray-700">
+                  <time dateTime={new Date(ticket.createdAt).toISOString()}>
+                    {new Date(ticket.createdAt).toLocaleString()}
+                  </time>
+                </dd>
+              </div>
+              {ticket.resolvedAt && (
+                <div>
+                  <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">
+                    Resolved
+                  </dt>
+                  <dd className="mt-1 text-gray-700">
+                    <time dateTime={new Date(ticket.resolvedAt).toISOString()}>
+                      {new Date(ticket.resolvedAt).toLocaleString()}
+                    </time>
+                  </dd>
                 </div>
-              ))
+              )}
+              {ticket.closedAt && (
+                <div>
+                  <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">
+                    Closed
+                  </dt>
+                  <dd className="mt-1 text-gray-700">
+                    <time dateTime={new Date(ticket.closedAt).toISOString()}>
+                      {new Date(ticket.closedAt).toLocaleString()}
+                    </time>
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </Card>
+
+          <Card className="p-5">
+            <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-gray-500">
+              <MessageSquareText className="h-4 w-4" aria-hidden="true" />
+              Activity
+            </h2>
+            {ticket.activities.length === 0 ? (
+              <p className="mt-3 text-sm text-gray-500">No activity recorded yet.</p>
+            ) : (
+              <ol className="mt-4 space-y-4">
+                {ticket.activities.map((activity) => (
+                  <li key={activity.id} className="flex gap-3 text-sm">
+                    <span
+                      className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand-600"
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-gray-700">
+                        <span className="font-medium text-ink">{activity.user.name}</span>{' '}
+                        {actionLabels[activity.action] ?? activity.action}
+                        {activity.details && (
+                          <span className="text-gray-500"> · {activity.details}</span>
+                        )}
+                      </p>
+                      <p className="mt-0.5 text-xs text-gray-400">
+                        <time
+                          dateTime={new Date(activity.createdAt).toISOString()}
+                          title={new Date(activity.createdAt).toLocaleString()}
+                        >
+                          {timeAgo(activity.createdAt)}
+                        </time>
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
             )}
-          </div>
+          </Card>
         </div>
       </div>
     </div>

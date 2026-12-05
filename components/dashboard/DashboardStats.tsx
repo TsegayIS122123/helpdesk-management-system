@@ -22,7 +22,7 @@ interface DashboardStatsProps {
   role: string;
 }
 
-export default function DashboardStats({ stats, role }: DashboardStatsProps) {
+export default function DashboardStats({ stats }: DashboardStatsProps) {
   const statCards = [
     {
       title: "Total Tickets",

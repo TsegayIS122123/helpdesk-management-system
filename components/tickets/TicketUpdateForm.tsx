@@ -1,11 +1,12 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { updateTicketAction } from "@/app/actions/tickets";
-
-const statusOptions = ["OPEN", "ASSIGNED", "IN_PROGRESS", "RESOLVED", "CLOSED"];
-const priorityOptions = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { updateTicketAction } from '@/app/actions/tickets';
+import { priorityLabels, priorityOrder, statusLabels, statusOrder } from '@/lib/labels';
+import { Button } from '@/components/ui/Button';
+import { Label, Select } from '@/components/ui/Field';
+import type { Priority, Status } from '@prisma/client';
 
 interface TicketForUpdate {
   id: string;
@@ -39,29 +40,38 @@ export default function TicketUpdateForm({
 }: TicketUpdateFormProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
-  // Role-based permissions
-  const canAssign = user.role === "MANAGER";
+  const canAssign = user.role === 'MANAGER';
+  const canChangePriority = user.role === 'MANAGER';
   const canChangeStatus =
-    user.role === "MANAGER" ||
-    (user.role === "TECHNICAL" && ticket.assignedToId === user.id) ||
-    (user.role === "EMPLOYEE" &&
-      ticket.createdById === user.id &&
-      ticket.status === "RESOLVED");
+    user.role === 'MANAGER' ||
+    (user.role === 'TECHNICAL' && ticket.assignedToId === user.id) ||
+    (user.role === 'EMPLOYEE' && ticket.createdById === user.id && ticket.status === 'RESOLVED');
 
-  const canChangePriority = user.role === "MANAGER";
+  const nextStatuses: Status[] = (() => {
+    if (user.role === 'MANAGER') return statusOrder;
+    if (user.role === 'TECHNICAL') {
+      if (ticket.status === 'ASSIGNED') return ['IN_PROGRESS'];
+      if (ticket.status === 'IN_PROGRESS') return ['RESOLVED'];
+      return [];
+    }
+    if (user.role === 'EMPLOYEE' && ticket.status === 'RESOLVED') return ['CLOSED'];
+    return [];
+  })();
 
-  // Show nothing if user can't update
-  if (!canAssign && !canChangeStatus && !canChangePriority) {
+  const showStatus = canChangeStatus && nextStatuses.length > 0;
+  const showForm = showStatus || canAssign || canChangePriority;
+
+  if (!showForm) {
     return null;
   }
 
   async function handleSubmit(formData: FormData) {
     setLoading(true);
-    setError("");
-    setSuccess("");
+    setError('');
+    setSuccess('');
 
     try {
       const result = await updateTicketAction(ticket.id, formData);
@@ -73,139 +83,99 @@ export default function TicketUpdateForm({
       }
 
       if (result.success) {
-        setSuccess("✅ Ticket updated successfully!");
+        setSuccess('Ticket updated.');
         router.refresh();
         setLoading(false);
       }
     } catch {
-      setError("Something went wrong");
+      setError('Something went wrong. Please try again.');
       setLoading(false);
     }
   }
 
-  // Get allowed statuses based on role
-  const getAvailableStatuses = () => {
-    if (user.role === "MANAGER") {
-      return statusOptions;
-    }
-    if (user.role === "TECHNICAL") {
-      // Technical can only move forward: ASSIGNED → IN_PROGRESS → RESOLVED
-      const statusFlow = ["ASSIGNED", "IN_PROGRESS", "RESOLVED"];
-      const currentIndex = statusFlow.indexOf(ticket.status);
-      if (currentIndex === -1) return [ticket.status];
-      return [ticket.status, ...statusFlow.slice(currentIndex + 1)];
-    }
-    if (user.role === "EMPLOYEE" && ticket.status === "RESOLVED") {
-      // ✅ Employee can only CLOSE when ticket is RESOLVED
-      return ["RESOLVED", "CLOSED"];
-    }
-    return [ticket.status];
-  };
-
-  const availableStatuses = getAvailableStatuses();
-  // Check if status can be changed (more than 1 option)
-  const canChange = availableStatuses.length > 1;
+  const defaultStatus =
+    user.role === 'MANAGER' ? ticket.status : (nextStatuses[0] ?? ticket.status);
 
   return (
-    <div className="border-t border-gray-200 pt-6 mt-6">
-      <h3 className="text-lg font-semibold text-gray-800 mb-4">
-        Update Ticket
-      </h3>
+    <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Update ticket</h2>
 
       {error && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm">
-          ❌ {error}
+        <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {error}
         </div>
       )}
 
       {success && (
-        <div className="mb-4 p-3 bg-green-50 border border-green-200 text-green-700 rounded-xl text-sm">
+        <div role="status" className="mt-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
           {success}
         </div>
       )}
 
-      <form action={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Status - Role-based */}
-          {canChangeStatus && canChange && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Status
-              </label>
-              <select
-                name="status"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent"
-                defaultValue={ticket.status}
-              >
-                {availableStatuses.map((status) => (
+      <form action={handleSubmit} className="mt-4 space-y-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {showStatus && (
+            <div className="space-y-1.5">
+              <Label htmlFor="status">Status</Label>
+              <Select id="status" name="status" defaultValue={defaultStatus}>
+                {nextStatuses.map((status) => (
                   <option key={status} value={status}>
-                    {status.replace("_", " ")}
+                    {statusLabels[status]}
                   </option>
                 ))}
-              </select>
-              {user.role === "TECHNICAL" && (
-                <p className="text-xs text-gray-500 mt-1">
-                  You can only move tickets forward in the workflow
+              </Select>
+              {user.role === 'TECHNICAL' && (
+                <p className="text-xs text-gray-500">
+                  You can move this ticket to the next step in the workflow.
                 </p>
               )}
-              {user.role === "EMPLOYEE" && ticket.status === "RESOLVED" && (
-                <p className="text-xs text-green-600 mt-1">
-                  ✅ Confirm this ticket is resolved by closing it
-                </p>
+              {user.role === 'EMPLOYEE' && (
+                <p className="text-xs text-gray-500">Close the ticket once you confirm it is resolved.</p>
               )}
             </div>
           )}
 
-          {/* Assignment - Manager only */}
           {canAssign && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Assign To
-              </label>
-              <select
+            <div className="space-y-1.5">
+              <Label htmlFor="assignedToId">Assign to</Label>
+              <Select
+                id="assignedToId"
                 name="assignedToId"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent"
-                defaultValue={ticket.assignedToId || ""}
+                defaultValue={ticket.assignedToId ?? ''}
               >
                 <option value="">Unassigned</option>
-                {technicalUsers.map((tech) => (
-                  <option key={tech.id} value={tech.id}>
-                    {tech.name} ({tech.email})
+                {technicalUsers.map((technician) => (
+                  <option key={technician.id} value={technician.id}>
+                    {technician.name} ({technician.email})
                   </option>
                 ))}
-              </select>
+              </Select>
+              {technicalUsers.length === 0 && (
+                <p className="text-xs text-gray-500">
+                  No technical staff are assigned to this category yet.
+                </p>
+              )}
             </div>
           )}
 
-          {/* Priority - Manager only */}
           {canChangePriority && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Priority
-              </label>
-              <select
-                name="priority"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent"
-                defaultValue={ticket.priority}
-              >
-                {priorityOptions.map((priority) => (
+            <div className="space-y-1.5">
+              <Label htmlFor="priority">Priority</Label>
+              <Select id="priority" name="priority" defaultValue={ticket.priority}>
+                {priorityOrder.map((priority: Priority) => (
                   <option key={priority} value={priority}>
-                    {priority}
+                    {priorityLabels[priority]}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           )}
         </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="bg-brand-700 text-white px-6 py-2.5 rounded-lg font-medium hover:bg-brand-800 transition disabled:opacity-50"
-        >
-          {loading ? "Updating..." : "Update Ticket"}
-        </button>
+        <Button type="submit" loading={loading}>
+          {loading ? 'Saving...' : 'Save changes'}
+        </Button>
       </form>
-    </div>
+    </section>
   );
 }

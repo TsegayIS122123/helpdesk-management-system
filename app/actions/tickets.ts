@@ -1,9 +1,10 @@
 'use server';
 
-import { Priority, Prisma, Status } from '@prisma/client';
+import { Priority, Prisma, Role, Status } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
+import { priorityOrder, statusOrder } from '@/lib/labels';
 import { getSession, type SessionUser } from '@/lib/auth/session';
 import {
   canAssign,
@@ -45,7 +46,7 @@ const TICKET_DETAIL_INCLUDE = {
   assignedTo: { select: { id: true, name: true, email: true } },
   category: { select: { id: true, name: true, slug: true } },
   comments: {
-    include: { author: { select: { id: true, name: true } } },
+    include: { author: { select: { id: true, name: true, role: true } } },
     orderBy: { createdAt: 'desc' },
   },
   activities: {
@@ -77,16 +78,198 @@ export type TicketListItem = Prisma.TicketGetPayload<{
   include: typeof TICKET_LIST_INCLUDE;
 }>;
 
+export type TicketSort = 'newest' | 'oldest' | 'priority' | 'updated';
+export type DashboardRange = 7 | 30 | 90;
+
+export interface TrendPoint {
+  label: string;
+  created: number;
+  resolved: number;
+}
+
+export interface TeamWorkloadRow {
+  id: string;
+  name: string;
+  email: string;
+  assigned: number;
+  inProgress: number;
+  resolved: number;
+  total: number;
+}
+
+export interface EmployeeDashboard {
+  role: 'EMPLOYEE';
+  range: DashboardRange;
+  counts: Record<string, number>;
+  total: number;
+  needsAction: TicketListItem[];
+  recent: TicketListItem[];
+}
+
+export interface TechnicalDashboard {
+  role: 'TECHNICAL';
+  range: DashboardRange;
+  counts: Record<string, number>;
+  total: number;
+  resolvedInRange: number;
+  byPriority: { priority: Priority; count: number }[];
+  queue: TicketListItem[];
+}
+
+export interface ManagerDashboard {
+  role: 'MANAGER';
+  range: DashboardRange;
+  total: number;
+  unassigned: number;
+  inProgress: number;
+  resolvedInRange: number;
+  avgResolutionHours: number | null;
+  byStatus: { status: Status; count: number }[];
+  byCategory: { name: string; count: number }[];
+  byPriority: { priority: Priority; count: number }[];
+  trend: TrendPoint[];
+  needsAssignment: TicketListItem[];
+  teamWorkload: TeamWorkloadRow[];
+}
+
+export interface AdminDashboard {
+  role: 'ADMIN';
+  range: DashboardRange;
+  users: number;
+  activeUsers: number;
+  activeCategories: number;
+  totalTickets: number;
+  usersByRole: { role: Role; count: number }[];
+  recentAudit: {
+    id: string;
+    action: string;
+    entity: string;
+    actorName: string | null;
+    createdAt: Date;
+  }[];
+  databaseOk: boolean;
+}
+
+export type DashboardData =
+  | EmployeeDashboard
+  | TechnicalDashboard
+  | ManagerDashboard
+  | AdminDashboard;
+
+const DAY_MS = 86_400_000;
+
+function startOfDay(date: Date): Date {
+  const copy = new Date(date);
+  copy.setHours(0, 0, 0, 0);
+  return copy;
+}
+
+function buildTrend(
+  range: DashboardRange,
+  createdTickets: { createdAt: Date }[],
+  resolvedTickets: { resolvedAt: Date | null }[],
+): TrendPoint[] {
+  const bucketDays = range === 90 ? 7 : 1;
+  const bucketCount = range === 90 ? 13 : range;
+  const today = startOfDay(new Date());
+  const start = new Date(today);
+  start.setDate(start.getDate() - (bucketCount * bucketDays - 1));
+
+  const buckets = Array.from({ length: bucketCount }, (_, index) => {
+    const bucketStart = new Date(start);
+    bucketStart.setDate(start.getDate() + index * bucketDays);
+    return {
+      start: bucketStart,
+      created: 0,
+      resolved: 0,
+      label: bucketStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+    };
+  });
+
+  const bucketIndex = (date: Date) => {
+    const diffDays = Math.floor((startOfDay(date).getTime() - start.getTime()) / DAY_MS);
+    if (diffDays < 0) return -1;
+    return Math.floor(diffDays / bucketDays);
+  };
+
+  for (const ticket of createdTickets) {
+    const index = bucketIndex(ticket.createdAt);
+    if (index >= 0 && index < buckets.length) buckets[index].created += 1;
+  }
+
+  for (const ticket of resolvedTickets) {
+    if (!ticket.resolvedAt) continue;
+    const index = bucketIndex(ticket.resolvedAt);
+    if (index >= 0 && index < buckets.length) buckets[index].resolved += 1;
+  }
+
+  return buckets.map(({ label, created, resolved }) => ({ label, created, resolved }));
+}
+
+async function loadTeamWorkload(actor: Actor): Promise<TeamWorkloadRow[]> {
+  const technicians = await prisma.user.findMany({
+    where: {
+      role: 'TECHNICAL',
+      isActive: true,
+      memberships: { some: { categoryId: { in: actor.categoryIds } } },
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      assignedTickets: {
+        where: { categoryId: { in: actor.categoryIds } },
+        select: { status: true },
+      },
+    },
+    orderBy: { name: 'asc' },
+  });
+
+  return technicians.map((technician) => {
+    let assigned = 0;
+    let inProgress = 0;
+    let resolved = 0;
+
+    for (const ticket of technician.assignedTickets) {
+      if (ticket.status === 'ASSIGNED') assigned += 1;
+      else if (ticket.status === 'IN_PROGRESS') inProgress += 1;
+      else if (ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') resolved += 1;
+    }
+
+    return {
+      id: technician.id,
+      name: technician.name,
+      email: technician.email,
+      assigned,
+      inProgress,
+      resolved,
+      total: technician.assignedTickets.length,
+    };
+  });
+}
+
 export async function getTickets(filters?: {
   status?: string;
   priority?: string;
   category?: string;
   search?: string;
+  q?: string;
+  assignee?: string;
+  sort?: string;
   page?: number;
   limit?: number;
-}): Promise<{ tickets: TicketListItem[]; total: number }> {
+}): Promise<{
+  tickets: TicketListItem[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  sort: TicketSort;
+}> {
   const session = await getSession();
-  if (!session) return { tickets: [], total: 0 };
+  if (!session) {
+    return { tickets: [], total: 0, page: 1, limit: 10, totalPages: 1, sort: 'newest' };
+  }
 
   const actor = toActor(session);
   const clauses: Prisma.TicketWhereInput[] = [];
@@ -103,38 +286,64 @@ export async function getTickets(filters?: {
 
   const category = filters?.category?.trim();
   if (category) {
-    const slug = category.toLowerCase().replace(/_/g, "-");
+    const slug = category.toLowerCase().replace(/_/g, '-');
     clauses.push({
       category: { OR: [{ id: category }, { slug: category }, { slug }] },
     });
   }
 
-  const search = filters?.search?.trim();
+  const assignee = filters?.assignee?.trim();
+  if (assignee && actor.role === 'MANAGER') {
+    if (assignee === 'unassigned') {
+      clauses.push({ assignedToId: null });
+    } else {
+      clauses.push({ assignedToId: assignee });
+    }
+  }
+
+  const search = (filters?.q ?? filters?.search)?.trim();
   if (search) {
     clauses.push({
       OR: [
-        { title: { contains: search, mode: "insensitive" } },
-        { description: { contains: search, mode: "insensitive" } },
+        { title: { contains: search, mode: 'insensitive' } },
+        { description: { contains: search, mode: 'insensitive' } },
       ],
     });
   }
+
+  const validSorts: TicketSort[] = ['newest', 'oldest', 'priority', 'updated'];
+  const sort = validSorts.includes(filters?.sort as TicketSort)
+    ? (filters?.sort as TicketSort)
+    : 'newest';
+
+  const orderBy: Prisma.TicketOrderByWithRelationInput[] =
+    sort === 'oldest'
+      ? [{ createdAt: 'asc' }]
+      : sort === 'priority'
+        ? [{ priority: 'desc' }, { createdAt: 'desc' }]
+        : sort === 'updated'
+          ? [{ updatedAt: 'desc' }]
+          : [{ createdAt: 'desc' }];
 
   const page = Math.max(1, Math.floor(filters?.page ?? 1));
   const limit = Math.min(100, Math.max(1, Math.floor(filters?.limit ?? 10)));
 
   const where = { AND: [ticketVisibilityWhere(actor), ...clauses] } as Prisma.TicketWhereInput;
 
-  const tickets = await prisma.ticket.findMany({
-    where,
-    include: TICKET_LIST_INCLUDE,
-    orderBy: { createdAt: "desc" },
-    take: limit,
-    skip: (page - 1) * limit,
-  });
+  const [tickets, total] = await Promise.all([
+    prisma.ticket.findMany({
+      where,
+      include: TICKET_LIST_INCLUDE,
+      orderBy,
+      take: limit,
+      skip: (page - 1) * limit,
+    }),
+    prisma.ticket.count({ where }),
+  ]);
 
-  const total = await prisma.ticket.count({ where });
+  const totalPages = Math.max(1, Math.ceil(total / limit));
 
-  return { tickets, total };
+  return { tickets, total, page, limit, totalPages, sort };
 }
 
 export async function getTicketById(id: string) {
@@ -193,88 +402,226 @@ export async function getTicketStats() {
     critical: priorityMap['CRITICAL'] || 0,
   };
 }
-export async function getDashboardData() {
+export async function getDashboardData(rangeInput: number = 30): Promise<DashboardData | null> {
   const session = await getSession();
   if (!session) return null;
 
+  const range: DashboardRange = rangeInput === 7 || rangeInput === 90 ? rangeInput : 30;
   const actor = toActor(session);
   const where = ticketVisibilityWhere(actor);
+  const since = new Date(Date.now() - range * DAY_MS);
 
-  const empty = {
-    tickets: [] as TicketListItem[],
-    counts: {} as Record<string, number>,
-    total: 0,
-    unassigned: 0,
-    inProgress: 0,
-    categoryBreakdown: [] as { name: string; count: number }[],
-    users: 0,
-    activeCategories: 0,
-    recent: [] as TicketListItem[],
+  const countsFrom = (rows: { status: Status; _count: { status: number } }[]) => {
+    const counts: Record<string, number> = {};
+    rows.forEach((row) => {
+      counts[row.status] = row._count.status || 0;
+    });
+    return counts;
   };
 
   try {
-    const statusCounts = await prisma.ticket.groupBy({
-      by: ["status"],
-      where,
-      _count: { status: true },
-    });
-    const counts: Record<string, number> = {};
-    statusCounts.forEach((item) => {
-      counts[item.status] = item._count.status || 0;
-    });
+    if (actor.role === 'EMPLOYEE') {
+      const [statusCounts, total, needsAction, recent] = await Promise.all([
+        prisma.ticket.groupBy({ by: ['status'], where, _count: { status: true } }),
+        prisma.ticket.count({ where }),
+        prisma.ticket.findMany({
+          where: { AND: [where, { status: 'RESOLVED' }] },
+          include: TICKET_LIST_INCLUDE,
+          orderBy: { updatedAt: 'desc' },
+          take: 5,
+        }),
+        prisma.ticket.findMany({
+          where,
+          include: TICKET_LIST_INCLUDE,
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        }),
+      ]);
 
-    const total = await prisma.ticket.count({ where });
-
-    if (actor.role === "EMPLOYEE") {
       return {
-        ...empty,
-        counts,
+        role: 'EMPLOYEE',
+        range,
+        counts: countsFrom(statusCounts),
         total,
-        recent: (await getTickets({ page: 1, limit: 5 })).tickets,
+        needsAction,
+        recent,
       };
     }
 
-    if (actor.role === "TECHNICAL") {
-      const recent = await prisma.ticket.findMany({
-        where,
-        include: TICKET_LIST_INCLUDE,
-        orderBy: { createdAt: "desc" },
-        take: 5,
-      });
-      return { ...empty, counts, total, recent };
-    }
-
-    if (actor.role === "MANAGER") {
-      const [categoryBreakdown, unassigned, inProgress] = await Promise.all([
-        prisma.ticket.groupBy({
-          by: ["categoryId"],
+    if (actor.role === 'TECHNICAL') {
+      const [statusCounts, priorityCounts, queue, resolvedInRange] = await Promise.all([
+        prisma.ticket.groupBy({ by: ['status'], where, _count: { status: true } }),
+        prisma.ticket.groupBy({ by: ['priority'], where, _count: { priority: true } }),
+        prisma.ticket.findMany({
           where,
-          _count: { categoryId: true },
+          include: TICKET_LIST_INCLUDE,
+          orderBy: [{ priority: 'desc' }, { createdAt: 'desc' }],
+          take: 5,
         }),
-        prisma.ticket.count({ where: { ...where, assignedToId: null } }),
-        prisma.ticket.count({ where: { ...where, status: "IN_PROGRESS" } }),
+        prisma.ticket.count({
+          where: { AND: [where, { status: 'RESOLVED', resolvedAt: { gte: since } }] },
+        }),
       ]);
-      const categories = await prisma.category.findMany({
-        where: { id: { in: categoryBreakdown.map((c) => c.categoryId) } },
-        select: { name: true },
-      });
-      const breakdown = categoryBreakdown.map((c, i) => ({
-        name: categories[i]?.name ?? "Unknown",
-        count: c._count.categoryId || 0,
-      }));
-      return { ...empty, counts, total, unassigned, inProgress, categoryBreakdown: breakdown };
+
+      const counts = countsFrom(statusCounts);
+      const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
+      const priorityMap = new Map(priorityCounts.map((row) => [row.priority, row._count.priority || 0]));
+
+      return {
+        role: 'TECHNICAL',
+        range,
+        counts,
+        total,
+        resolvedInRange,
+        byPriority: priorityOrder.map((priority) => ({
+          priority,
+          count: priorityMap.get(priority) ?? 0,
+        })),
+        queue,
+      };
     }
 
-    // ADMIN: never expose ticket contents.
-    const [users, activeCategories] = await Promise.all([
-      prisma.user.count(),
-      prisma.category.count({ where: { isActive: true } }),
-    ]);
-    return { ...empty, total, users, activeCategories };
+    if (actor.role === 'MANAGER') {
+      const [
+        total,
+        unassigned,
+        inProgress,
+        statusCounts,
+        priorityCounts,
+        categoryCounts,
+        createdTickets,
+        resolvedTickets,
+        needsAssignment,
+        teamWorkload,
+      ] = await Promise.all([
+        prisma.ticket.count({ where }),
+        prisma.ticket.count({ where: { AND: [where, { assignedToId: null }] } }),
+        prisma.ticket.count({ where: { AND: [where, { status: 'IN_PROGRESS' }] } }),
+        prisma.ticket.groupBy({ by: ['status'], where, _count: { status: true } }),
+        prisma.ticket.groupBy({ by: ['priority'], where, _count: { priority: true } }),
+        prisma.ticket.groupBy({ by: ['categoryId'], where, _count: { categoryId: true } }),
+        prisma.ticket.findMany({
+          where: { AND: [where, { createdAt: { gte: since } }] },
+          select: { createdAt: true },
+        }),
+        prisma.ticket.findMany({
+          where: { AND: [where, { resolvedAt: { gte: since } }] },
+          select: { createdAt: true, resolvedAt: true },
+        }),
+        prisma.ticket.findMany({
+          where: { AND: [where, { assignedToId: null }, { status: 'OPEN' }] },
+          include: TICKET_LIST_INCLUDE,
+          orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
+          take: 5,
+        }),
+        loadTeamWorkload(actor),
+      ]);
+
+      const categoryIds = categoryCounts.map((row) => row.categoryId);
+      const categories = categoryIds.length
+        ? await prisma.category.findMany({
+            where: { id: { in: categoryIds } },
+            select: { id: true, name: true },
+          })
+        : [];
+      const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
+
+      const statusMap = new Map(statusCounts.map((row) => [row.status, row._count.status || 0]));
+      const priorityMap = new Map(
+        priorityCounts.map((row) => [row.priority, row._count.priority || 0]),
+      );
+
+      const resolutionHours = resolvedTickets
+        .filter((ticket) => ticket.resolvedAt)
+        .map((ticket) => (ticket.resolvedAt!.getTime() - ticket.createdAt.getTime()) / 3_600_000);
+
+      return {
+        role: 'MANAGER',
+        range,
+        total,
+        unassigned,
+        inProgress,
+        resolvedInRange: resolvedTickets.length,
+        avgResolutionHours:
+          resolutionHours.length > 0
+            ? resolutionHours.reduce((sum, value) => sum + value, 0) / resolutionHours.length
+            : null,
+        byStatus: statusOrder.map((status) => ({
+          status,
+          count: statusMap.get(status) ?? 0,
+        })),
+        byCategory: categoryCounts
+          .map((row) => ({
+            name: categoryNames.get(row.categoryId) ?? 'Unknown category',
+            count: row._count.categoryId || 0,
+          }))
+          .sort((a, b) => b.count - a.count),
+        byPriority: priorityOrder.map((priority) => ({
+          priority,
+          count: priorityMap.get(priority) ?? 0,
+        })),
+        trend: buildTrend(range, createdTickets, resolvedTickets),
+        needsAssignment,
+        teamWorkload,
+      };
+    }
+
+    // ADMIN: aggregate counts only, never expose ticket contents.
+    const [users, activeUsers, activeCategories, totalTickets, usersByRoleRaw, recentAudit] =
+      await Promise.all([
+        prisma.user.count(),
+        prisma.user.count({ where: { isActive: true } }),
+        prisma.category.count({ where: { isActive: true } }),
+        prisma.ticket.count(),
+        prisma.user.groupBy({ by: ['role'], _count: { role: true } }),
+        prisma.auditLog.findMany({
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          include: { actor: { select: { name: true } } },
+        }),
+      ]);
+
+    let databaseOk = true;
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+    } catch {
+      databaseOk = false;
+    }
+
+    const roleCounts = new Map(
+      usersByRoleRaw.map((row) => [row.role, row._count.role || 0]),
+    );
+
+    return {
+      role: 'ADMIN',
+      range,
+      users,
+      activeUsers,
+      activeCategories,
+      totalTickets,
+      usersByRole: (['ADMIN', 'MANAGER', 'TECHNICAL', 'EMPLOYEE'] as Role[]).map((role) => ({
+        role,
+        count: roleCounts.get(role) ?? 0,
+      })),
+      recentAudit: recentAudit.map((entry) => ({
+        id: entry.id,
+        action: entry.action,
+        entity: entry.entity,
+        actorName: entry.actor?.name ?? null,
+        createdAt: entry.createdAt,
+      })),
+      databaseOk,
+    };
   } catch (error) {
-    console.error("Dashboard data error:", error);
+    console.error('Dashboard data error:', error);
     return null;
   }
+}
+
+export async function getTeamWorkload(): Promise<TeamWorkloadRow[]> {
+  const session = await getSession();
+  if (!session || session.role !== 'MANAGER') return [];
+  return loadTeamWorkload(toActor(session));
 }
 
 export async function createTicketAction(formData: FormData) {

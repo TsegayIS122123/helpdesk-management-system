@@ -1,11 +1,17 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { addCommentAction } from "@/app/actions/tickets";
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { addCommentAction } from '@/app/actions/tickets';
+import { roleLabels } from '@/lib/labels';
+import { Button } from '@/components/ui/Button';
+import type { Role } from '@prisma/client';
+
+const MAX_LENGTH = 2000;
 
 interface CommentAuthor {
   name: string;
+  role?: Role;
 }
 
 interface Comment {
@@ -32,6 +38,43 @@ interface CommentSectionProps {
   ticket: CommentTicket;
 }
 
+function CommentList({ comments }: { comments: Comment[] }) {
+  if (comments.length === 0) {
+    return (
+      <p className="text-sm text-gray-500">
+        No comments yet. Add the first update for everyone following this ticket.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {comments.map((comment) => (
+        <article key={comment.id} className="rounded-lg border border-gray-100 bg-gray-50 p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="font-medium text-gray-900">{comment.author.name}</span>
+              {comment.author.role && (
+                <span className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-gray-600">
+                  {roleLabels[comment.author.role]}
+                </span>
+              )}
+            </div>
+            <time
+              dateTime={new Date(comment.createdAt).toISOString()}
+              className="text-xs text-gray-500"
+              title={new Date(comment.createdAt).toLocaleString()}
+            >
+              {new Date(comment.createdAt).toLocaleString()}
+            </time>
+          </div>
+          <p className="mt-2 whitespace-pre-wrap text-sm text-gray-700">{comment.content}</p>
+        </article>
+      ))}
+    </div>
+  );
+}
+
 export default function CommentSection({
   ticketId,
   comments,
@@ -39,48 +82,26 @@ export default function CommentSection({
   ticket,
 }: CommentSectionProps) {
   const router = useRouter();
-  const [content, setContent] = useState("");
+  const [content, setContent] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
-  // Role-based permission to comment
   const canComment =
-    user.role === "MANAGER" ||
-    (user.role === "TECHNICAL" && ticket.assignedToId === user.id) ||
-    (user.role === "EMPLOYEE" && ticket.createdById === user.id);
+    user.role === 'MANAGER' ||
+    (user.role === 'TECHNICAL' && ticket.assignedToId === user.id) ||
+    (user.role === 'EMPLOYEE' && ticket.createdById === user.id);
 
-  if (!canComment) {
-    return (
-      <div className="mt-8 border-t border-gray-200 pt-6">
-        <h3 className="text-lg font-semibold text-gray-800 mb-4">Comments</h3>
-        <div className="space-y-4">
-          {comments.length === 0 ? (
-            <p className="text-gray-500 text-sm">No comments yet</p>
-          ) : (
-            comments.map((comment) => (
-              <div key={comment.id} className="bg-gray-50 p-4 rounded-lg">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <span className="font-medium text-gray-900">
-                      {comment.author.name}
-                    </span>
-                    <span className="text-xs text-gray-500 ml-2">
-                      {new Date(comment.createdAt).toLocaleString()}
-                    </span>
-                  </div>
-                </div>
-                <p className="text-gray-700 mt-2">{comment.content}</p>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-    );
+  function handleContentChange(value: string) {
+    setContent(value);
+    if (error) setError('');
+    if (success) setSuccess('');
   }
 
   async function handleSubmit(formData: FormData) {
     setLoading(true);
-    setError("");
+    setError('');
+    setSuccess('');
 
     try {
       const result = await addCommentAction(ticketId, formData);
@@ -92,72 +113,76 @@ export default function CommentSection({
       }
 
       if (result.success) {
-        setContent("");
+        setContent('');
+        setSuccess('Comment posted.');
         router.refresh();
         setLoading(false);
       }
     } catch {
-      setError("Failed to add comment");
+      setError('Failed to add comment. Please try again.');
       setLoading(false);
     }
   }
 
-  return (
-    <div className="mt-8 border-t border-gray-200 pt-6">
-      <h3 className="text-lg font-semibold text-gray-800 mb-4">Comments</h3>
+  const tooLong = content.length > MAX_LENGTH;
+  const placeholder =
+    user.role === 'MANAGER'
+      ? 'Add a comment visible to everyone on this ticket...'
+      : user.role === 'TECHNICAL'
+        ? 'Add an update on this ticket...'
+        : 'Add a comment on your ticket...';
 
-      <div className="space-y-4">
-        {comments.length === 0 ? (
-          <p className="text-gray-500 text-sm">No comments yet</p>
-        ) : (
-          comments.map((comment) => (
-            <div key={comment.id} className="bg-gray-50 p-4 rounded-lg">
-              <div className="flex items-start justify-between">
-                <div>
-                  <span className="font-medium text-gray-900">
-                    {comment.author.name}
-                  </span>
-                  <span className="text-xs text-gray-500 ml-2">
-                    {new Date(comment.createdAt).toLocaleString()}
-                  </span>
-                </div>
-              </div>
-              <p className="text-gray-700 mt-2">{comment.content}</p>
-            </div>
-          ))
-        )}
+  return (
+    <div>
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+        Comments ({comments.length})
+      </h2>
+
+      <div className="mt-4">
+        <CommentList comments={comments} />
       </div>
 
-      {/* Add Comment Form */}
-      <form action={handleSubmit} className="mt-4">
-        {error && (
-          <div className="mb-2 p-2 bg-red-50 border border-red-200 text-red-700 rounded text-sm">
-            ❌ {error}
+      {canComment ? (
+        <form action={handleSubmit} className="mt-5 border-t border-gray-100 pt-5">
+          {error && (
+            <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              {error}
+            </div>
+          )}
+          {success && (
+            <div role="status" className="mb-3 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+              {success}
+            </div>
+          )}
+
+          <label htmlFor="comment-content" className="block text-sm font-medium text-ink">
+            Add a comment
+          </label>
+          <textarea
+            id="comment-content"
+            name="content"
+            value={content}
+            onChange={(event) => handleContentChange(event.target.value)}
+            rows={3}
+            maxLength={MAX_LENGTH}
+            className="mt-1.5 min-h-[112px] w-full resize-y rounded-lg border border-gray-300 bg-white px-3 py-2 text-ink placeholder:text-gray-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600"
+            placeholder={placeholder}
+            required
+          />
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <p className={tooLong ? 'text-xs text-red-600' : 'text-xs text-gray-500'}>
+              {content.length} / {MAX_LENGTH} characters
+            </p>
+            <Button type="submit" loading={loading} disabled={!content.trim() || tooLong}>
+              {loading ? 'Posting...' : 'Post comment'}
+            </Button>
           </div>
-        )}
-        <textarea
-          name="content"
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          rows={3}
-          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-600 focus:border-transparent"
-          placeholder={
-            user.role === "MANAGER"
-              ? "Add a comment (visible to all)..."
-              : user.role === "TECHNICAL"
-                ? "Add an update on this ticket..."
-                : "Add a comment on your ticket..."
-          }
-          required
-        />
-        <button
-          type="submit"
-          disabled={loading || !content.trim()}
-          className="mt-2 bg-brand-700 text-white px-4 py-2 rounded-lg hover:bg-brand-800 transition disabled:opacity-50"
-        >
-          {loading ? "Posting..." : "Post Comment"}
-        </button>
-      </form>
+        </form>
+      ) : (
+        <p className="mt-4 rounded-lg bg-gray-50 p-3 text-sm text-gray-500">
+          You do not have permission to comment on this ticket.
+        </p>
+      )}
     </div>
   );
 }
