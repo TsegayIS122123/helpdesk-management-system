@@ -17,7 +17,6 @@ import {
   LogOut,
 } from 'lucide-react';
 import { Logo } from '@/components/ui/Logo';
-import { buttonClasses } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import type { AppShellProps } from './AppShell.types';
 
@@ -51,6 +50,7 @@ function navItemsForRole(role: AppShellProps['user']['role']): NavItem[] {
       { href: '/tickets', label: 'Tickets', icon: Ticket },
       { href: '/team', label: 'Team workload', icon: Users },
       { href: '/categories', label: 'Categories', icon: FolderOpen },
+      { href: '/tickets/new', label: 'New ticket', icon: PlusCircle },
     ];
   }
   if (role === 'TECHNICAL') {
@@ -62,6 +62,7 @@ function navItemsForRole(role: AppShellProps['user']['role']): NavItem[] {
   return [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/tickets', label: 'My tickets', icon: Ticket },
+    { href: '/tickets/new', label: 'New ticket', icon: PlusCircle },
   ];
 }
 
@@ -166,7 +167,6 @@ function SidebarContent({
   onClose?: () => void;
 }) {
   const items = navItemsForRole(user.role);
-  const canCreateTicket = user.role === 'EMPLOYEE' || user.role === 'MANAGER';
 
   return (
     <>
@@ -185,16 +185,6 @@ function SidebarContent({
       </div>
 
       <div className="flex flex-1 flex-col overflow-y-auto px-3 py-4">
-        {canCreateTicket && (
-          <Link
-            href="/tickets/new"
-            onClick={onNavigate}
-            className={cn(buttonClasses({ variant: 'primary' }), 'mb-4 w-full')}
-          >
-            <PlusCircle className="mr-2 h-4 w-4" aria-hidden="true" />
-            New ticket
-          </Link>
-        )}
         <nav aria-label="Main">
           <NavList items={items} pathname={pathname} onNavigate={onNavigate} />
         </nav>
