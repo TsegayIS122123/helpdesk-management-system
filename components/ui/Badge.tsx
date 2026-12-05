@@ -32,7 +32,7 @@ export interface StatusBadgeProps {
 
 const statusConfig: Record<Status, { icon: typeof CircleDot; label: string; bg: string; text: string }> = {
   OPEN: { icon: Circle, label: 'Open', bg: 'bg-amber-100', text: 'text-amber-800' },
-  ASSIGNED: { icon: CircleDot, label: 'Assigned', bg: 'bg-blue-100', text: 'text-blue-800' },
+  ASSIGNED: { icon: CircleDot, label: 'Assigned', bg: 'bg-info-soft', text: 'text-info' },
   IN_PROGRESS: { icon: Clock, label: 'In progress', bg: 'bg-violet-100', text: 'text-violet-800' },
   RESOLVED: { icon: CheckCircle, label: 'Resolved', bg: 'bg-green-100', text: 'text-green-800' },
   CLOSED: { icon: XCircle, label: 'Closed', bg: 'bg-slate-100', text: 'text-slate-800' },

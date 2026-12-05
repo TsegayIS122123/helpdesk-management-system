@@ -46,7 +46,7 @@ const sections = [
     title: 'Retention and requests',
     items: [
       'Ticket data stays while the ticket exists, so the history remains complete.',
-      'Contact messages are kept only as long as needed to answer them.',
+      'Contact messages are stored in the same database as the rest of the app.',
       'To ask about your data, use the contact form and describe your request.',
     ],
   },

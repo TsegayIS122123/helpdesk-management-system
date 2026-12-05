@@ -11,6 +11,13 @@
   --color-forest: #123b2d;
   --color-surface: #f5f7f5;
   --color-ink: #1f2937;
+  --color-info: #0284c7;
+  --color-info-soft: #e0f2fe;
+  --color-chart-1: #059669;
+  --color-chart-2: #0284c7;
+  --color-chart-3: #d97706;
+  --color-chart-4: #7c3aed;
+  --color-chart-5: #64748b;
 }
 
 body {

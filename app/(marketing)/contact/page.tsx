@@ -29,7 +29,6 @@ export default function ContactPage() {
               Use the form to ask a question or send feedback. Include what you were doing and what
               you expected to happen, and the message will make sense on its own.
             </p>
-            <p className="mt-4 max-w-lg text-base text-gray-600">We read every message.</p>
             <p className="mt-8 max-w-lg text-sm text-gray-500">
               This is a portfolio project. Please do not send confidential or real personal data.
             </p>

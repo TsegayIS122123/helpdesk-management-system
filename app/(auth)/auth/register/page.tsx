@@ -36,18 +36,18 @@ export default function RegisterPage() {
       if (result.success) {
         window.location.href = '/dashboard';
       }
-    } catch (err) {
+    } catch {
       setError('Something went wrong');
       setLoading(false);
     }
   }
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
+    <div className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
       <div className="mb-6 text-center">
         <h1 className="text-2xl font-semibold text-ink">Create your account</h1>
         <p className="mt-1 text-sm text-gray-500">
-          Join IntelliDesk to raise and track internal requests.
+          Create an employee account to submit and track tickets.
         </p>
       </div>
 

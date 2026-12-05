@@ -121,13 +121,6 @@ export default async function TicketsPage({ searchParams }: TicketsPageProps) {
               ? 'Create your first ticket to get started.'
               : 'There are no tickets to show right now.'
           }
-          action={
-            canCreateTicket ? (
-              <Link href="/tickets/new" className={buttonClasses({ variant: 'secondary' })}>
-                Create your first ticket →
-              </Link>
-            ) : undefined
-          }
         />
       ) : (
         <>

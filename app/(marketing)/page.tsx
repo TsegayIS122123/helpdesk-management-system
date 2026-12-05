@@ -171,9 +171,9 @@ const faqs = [
       'As an employee you see only your own tickets. Technical staff see the tickets assigned to them. Managers see the tickets in the categories they belong to. Administrators manage the platform but do not open ticket contents.',
   },
   {
-    question: 'Can we add our own categories?',
+    question: 'How are categories used?',
     answer:
-      'Yes. Administrators and managers can add categories, so the desk fits the way your organisation already works.',
+      'Every ticket belongs to a category, and each category connects the work to the team that resolves it.',
   },
   {
     question: 'Is AI used on my tickets today?',
@@ -216,9 +216,8 @@ export default function LandingPage() {
 
           <div className="hidden lg:block">
             <div className="rounded-xl border border-white/10 bg-white p-4 text-ink shadow-xl">
-              <div className="flex items-center justify-between border-b border-gray-200 pb-3">
+              <div className="border-b border-gray-200 pb-3">
                 <p className="text-sm font-semibold text-ink">Recent requests</p>
-                <Badge className="bg-gray-100 text-gray-700">Today</Badge>
               </div>
               <ul className="divide-y divide-gray-100">
                 {sampleTickets.map((ticket) => (
@@ -232,7 +231,6 @@ export default function LandingPage() {
                 ))}
               </ul>
             </div>
-            <p className="mt-3 text-right text-xs text-gray-400">Sample data</p>
           </div>
         </div>
       </section>
@@ -281,7 +279,9 @@ export default function LandingPage() {
             <li>
               <div className="flex h-full flex-col justify-center rounded-xl border border-dashed border-gray-300 p-5">
                 <h3 className="text-base font-semibold text-ink">Your own categories.</h3>
-                <p className="mt-2 text-sm text-gray-600">Administrators can add more.</p>
+                <p className="mt-2 text-sm text-gray-600">
+                  Every ticket belongs to a category and the team that resolves it.
+                </p>
               </div>
             </li>
           </ul>

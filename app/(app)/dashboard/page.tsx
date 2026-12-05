@@ -14,6 +14,7 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { buttonClasses } from '@/components/ui/Button';
 import { StatusBadge, PriorityBadge } from '@/components/ui/Badge';
 import type { Role } from '@prisma/client';
@@ -94,7 +95,6 @@ export default async function DashboardPage() {
   const data = await getDashboardData();
   if (!data) redirect('/dashboard'); // should not happen; fallback
 
-  const canCreateTicket = user.role === 'EMPLOYEE' || user.role === 'MANAGER';
   const isEmployee = user.role === 'EMPLOYEE';
   const isTechnical = user.role === 'TECHNICAL';
   const isManager = user.role === 'MANAGER';
@@ -102,18 +102,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title={`Welcome back, ${user.name}`}
-        description={roleMessages[user.role]}
-        actions={
-          canCreateTicket ? (
-            <Link href="/tickets/new" className={buttonClasses({ variant: 'primary' })}>
-              <PlusCircle className="mr-2 h-4 w-4" aria-hidden="true" />
-              New Ticket
-            </Link>
-          ) : undefined
-        }
-      />
+      <PageHeader title={`Welcome back, ${user.name}`} description={roleMessages[user.role]} />
 
       {isEmployee && (
         <>
@@ -140,7 +129,21 @@ export default async function DashboardPage() {
             />
           </div>
           <SectionCard title="My Recent Tickets">
-            <TicketMiniList tickets={data.recent} emptyText="You have not created any tickets yet." />
+            {data.recent.length === 0 ? (
+              <EmptyState
+                icon={<Inbox className="h-10 w-10" aria-hidden="true" />}
+                title="No tickets yet"
+                description="Create your first ticket to start tracking a request."
+                action={
+                  <Link href="/tickets/new" className={buttonClasses({ variant: 'primary' })}>
+                    <PlusCircle className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Create a ticket
+                  </Link>
+                }
+              />
+            ) : (
+              <TicketMiniList tickets={data.recent} />
+            )}
           </SectionCard>
         </>
       )}
