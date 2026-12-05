@@ -1,5 +1,8 @@
 # 🎫 IntelliDesk — Helpdesk Management System
 
+**Live Demo:** [https://intellidesk-xi.vercel.app](https://intellidesk-xi.vercel.app)
+*(Note: The database is hosted on Neon. The live site includes demo data for testing purposes.)*
+
 [![Next.js](https://img.shields.io/badge/Next.js-16.2.11-black?style=flat&logo=next.js)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.2.4-blue?style=flat&logo=react)](https://reactjs.org/)
 [![Prisma](https://img.shields.io/badge/Prisma-5.22.0-2D3748?style=flat&logo=prisma)](https://www.prisma.io/)
@@ -54,14 +57,14 @@ IntelliDesk is a role-based ticketing system for internal requests. Employees su
 
 ## 📁 Screenshots
 
-Add screenshots:
-
-- `/dashboard` — role-specific dashboard (Employee, Technical, Manager, Admin).
-- `/tickets` — ticket list with search, filters, badges and pagination.
-- `/tickets/[id]` — ticket detail with activity timeline and comments.
-- `/admin/users` — user management.
-- `/categories` — category and member management.
-- `/admin/audit` — audit log.
+| Page | Description |
+|------|-------------|
+| `/dashboard` | Role-specific dashboard (Employee, Technical, Manager, Admin) with metrics, charts, and context-aware lists. |
+| `/tickets` | Ticket list with live search, filters, status/priority badges, and pagination. |
+| `/tickets/[id]` | Ticket detail with activity timeline and threaded comments. |
+| `/admin/users` | User management — search, filter, create, and role/status changes. |
+| `/categories` | Category and member management. |
+| `/admin/audit` | Audit log of administrative and support actions. |
 
 ## 🏗️ Architecture
 
