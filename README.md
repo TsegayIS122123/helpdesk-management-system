@@ -1,4 +1,4 @@
-# 🎫 Helpdesk Management System
+# 🎫 IntelliDesk — Helpdesk Management System
 
 [![Next.js](https://img.shields.io/badge/Next.js-16.2.11-black?style=flat&logo=next.js)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.2.4-blue?style=flat&logo=react)](https://reactjs.org/)
@@ -7,501 +7,249 @@
 [![Tailwind](https://img.shields.io/badge/Tailwind-4-38BDF8?style=flat&logo=tailwindcss)](https://tailwindcss.com/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?style=flat&logo=typescript)](https://www.typescriptlang.org/)
 
-## 🎯 Project Overview
+A production-ready help desk for internal IT, HR, Facilities and other requests — built with Next.js 16 (App Router), React 19, TypeScript, Tailwind 4 and Prisma 5 over PostgreSQL.
 
-A **production-ready helpdesk ticketing system** built with Next.js 14 App Router, featuring **role-based access control**, **full ticket workflow management**, and **real-time activity tracking**. The system supports three user roles (Manager, Technical Employee, Employee) with granular permissions and a complete ticket lifecycle.
+## 🎯 What IntelliDesk is
 
-## ✨ Key Features
+IntelliDesk is a role-based ticketing system for internal requests. Employees submit requests; managers triage and assign them; technical staff work and resolve them. Every ticket follows a controlled status lifecycle and every change is recorded in an audit log. Authentication uses a JWT stored in an HTTP-only cookie and is verified against the database on every request.
 
-### 🔐 Authentication & Authorization
-- **JWT-based authentication** with HTTP-only cookies
-- **Role-Based Access Control (RBAC)** with three distinct roles
-- **Middleware protection** for all routes
-- **Secure password hashing** with bcrypt
+## ✨ Features (what exists)
 
-### 📊 Dashboard
-- **Role-specific views** tailored to each user type
-- **Real-time statistics** with quick stats cards
-- **Recent activity feed** showing latest updates
-- **Priority distribution** visualization
+### 🔐 Authentication & authorization
+- Login and self-registration pages (register creates Employees only).
+- HTTP-only JWT cookie set after login; revoked by clearing the cookie on logout (POST to `/auth/logout`).
+- Middleware verifies the token and the user still exists and is active in the database before rendering protected routes.
+- Role and category-scoped ticket visibility through `lib/auth/permissions.ts` (`ticketVisibilityWhere`, `canViewTicket`, `allowedNextStatuses`).
 
-### 🎫 Ticket Management
-- **Full CRUD operations** with validation
-- **Advanced filtering** by status, priority, category, and assignment
-- **Search functionality** across titles and descriptions
-- **Sorting** by date, priority, and status
+### 👔 Manager
+- View all tickets across the categories they belong to.
+- Assign tickets to technical staff within the same category.
+- Change ticket priority and status (reassign back to OPEN, reopen RESOLVED).
+- Dashboard: total tickets in their categories, unassigned, in progress, resolved in range, volume trend, status/priority/category breakdowns, team workload.
 
-### 📝 Activity Timeline
-- **Complete history tracking** of all ticket changes
-- **Status transitions** with audit trail
-- **Comment system** with user mentions
-- **Timestamped activity log**
+### 🔧 Technical
+- View tickets assigned to them and act on allowed next statuses (ASSIGNED → IN_PROGRESS → RESOLVED).
+- Category-filtered assignee list when a manager assigns.
+- Dashboard: assigned, in progress, resolved in range, highest-priority queue, priority distribution.
 
-### 🛡️ Security
-- **Server-side validation** with Zod
-- **SQL injection protection** via Prisma ORM
-- **CSRF protection** through Server Actions
-- **Role-based middleware** for route protection
+### 👤 Employee
+- Create tickets (OPEN).
+- View own submitted tickets.
+- Confirm resolution and close a ticket when RESOLVED.
+- Dashboard: open and resolved counts, needs-attention list, recent tickets.
 
-## 🏗️ System Architecture
+### 🧑‍💼 Admin
+- Manage users (search, filter, create, role/status changes).
+- Manage categories (create, activate/deactivate, add/remove members).
+- Audit log viewer and system status page.
+- Dashboard: total users, active users, active categories, tickets across all categories, users by role, recent audit activity. Admin does not read ticket contents.
 
-### High-Level Architecture
+### 📝 Audit
+- Administrative changes and support actions (assign, status changes, comments) are recorded in `AuditLog` with an actor, action, entity and entityId.
 
-```mermaid
-flowchart TD
-    Browser[Browser Client]
-    
-    subgraph NextJS[Next.js 14 App Router]
-        SC[Server Components]
-        CC[Client Components]
-        SA[Server Actions]
-        MW[Middleware]
-    end
-    
-    subgraph Backend[Backend Layer]
-        Auth[Authentication]
-        RBAC[Authorization]
-        BL[Business Logic]
-    end
-    
-    subgraph Database[Database Layer]
-        P[Prisma ORM]
-        PG[(PostgreSQL)]
-    end
-    
-    Browser --> SC
-    Browser --> CC
-    CC --> SA
-    SC --> SA
-    SA --> Auth
-    Auth --> RBAC
-    RBAC --> BL
-    BL --> P
-    P --> PG
-    MW --> Auth
-```
+### ⚡ Quality & deploy hardening
+- Login throttling: failed attempts write an `AuditLog` row; 5 failures in 15 minutes lock the email out. Pure decision in `lib/auth/throttle.ts` and tested.
+- Security response headers: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` for camera, microphone and geolocation. No CSP.
+- `/api/health` returns `{ status: "ok" }` / `{ status: "error" }` after a trivial DB query.
 
-### Database Schema
+## 📁 Screenshots
 
-```mermaid
-erDiagram
-    User ||--o{ Ticket : "creates"
-    User ||--o{ Ticket : "assigned_to"
-    User ||--o{ Comment : "writes"
-    User ||--o{ Activity : "performs"
-    Ticket ||--o{ Comment : "has"
-    Ticket ||--o{ Activity : "has"
+Add screenshots:
 
-    User {
-        string id PK
-        string email UK
-        string password
-        string name
-        enum role
-        datetime createdAt
-        datetime updatedAt
-    }
+- `/dashboard` — role-specific dashboard (Employee, Technical, Manager, Admin).
+- `/tickets` — ticket list with search, filters, badges and pagination.
+- `/tickets/[id]` — ticket detail with activity timeline and comments.
+- `/admin/users` — user management.
+- `/categories` — category and member management.
+- `/admin/audit` — audit log.
 
-    Ticket {
-        string id PK
-        string ticketId UK
-        string title
-        string description
-        enum category
-        enum priority
-        enum status
-        string createdById FK
-        string assignedToId FK
-        datetime createdAt
-        datetime updatedAt
-    }
+## 🏗️ Architecture
 
-    Comment {
-        string id PK
-        string content
-        string ticketId FK
-        string authorId FK
-        datetime createdAt
-    }
+- **Next.js 16 App Router** with route groups `(marketing)`, `(auth)` and `(app)`.
+- **Server Components** for data fetching; **Server Actions** for mutations (`app/actions/*`).
+- **Prisma 5** over PostgreSQL for the database layer.
+- **JWT in an HTTP-only cookie** (`lib/auth/token.ts`), verified in `lib/auth/session.ts` and re-checked against the database (user must exist and be active).
+- **Category-based permissions**: ticket visibility and allowed status transitions are scoped by role and, for managers, by category membership (`lib/auth/permissions.ts`).
+- Middleware (`proxy.ts`) protects `/dashboard`, `/tickets`, `/team`, `/categories`, `/admin`, `/profile` and enforces role rules before rendering.
+- `global-error.tsx` is the root fallback; `app/(app)/error.tsx` and per-segment `loading.tsx` files cover the authenticated workspace.
 
-    Activity {
-        string id PK
-        string action
-        string details
-        string ticketId FK
-        string userId FK
-        datetime createdAt
-    }
-```
+## 🔐 Permissions
 
-### Ticket Workflow
+| Action | Manager | Technical | Employee | Admin |
+|--------|----------:|----------:|----------:|------:|
+| View all tickets (in your categories) | ✅ | ❌ | ❌ | ❌ (no ticket contents) |
+| View assigned tickets | ✅ | ✅ | ❌ | ❌ |
+| View own tickets | ✅ | ✅ | ✅ | ❌ |
+| Create ticket | ✅ | ❌ | ✅ | ❌ |
+| Assign ticket (in the same category) | ✅ | ❌ | ❌ | ❌ |
+| Change priority | ✅ | ❌ | ❌ | ❌ |
+| Change status (allowed next statuses) | ✅ | ✅ (assigned tickets) | ❌ | ❌ |
+| Reopen / reassign | ✅ | ❌ | ❌ | ❌ |
+| Confirm resolution & close (when RESOLVED) | ✅ | ❌ | ✅ (own ticket) | ❌ |
+| Add comments | ✅ | ✅ (assigned) | ✅ (own) | ❌ |
+| Manage users | ✅ (MANAGER role) | ❌ | ❌ | ✅ |
+| Manage categories | ✅ (your categories) | ❌ | ❌ | ✅ |
+| View audit log | ✅ | ✅ (own actions) | ❌ | ✅ |
 
-```mermaid
-stateDiagram-v2
-    [*] --> Open: Employee creates ticket
-    Open --> Assigned: Manager assigns
-    Assigned --> InProgress: Technical starts
-    InProgress --> Resolved: Technical resolves
-    Resolved --> Closed: Employee confirms
-    Resolved --> Open: Manager reopens
-    Assigned --> Open: Manager reassigns
-    Open --> Closed: Manager closes
-    InProgress --> Assigned: Manager reassigns
-```
+Status transitions that exist:
 
-## 🛠️ Technology Stack
+- OPEN → ASSIGNED (Manager), OPEN → CLOSED (Manager)
+- ASSIGNED → IN_PROGRESS (Technical), ASSIGNED → OPEN (Manager)
+- IN_PROGRESS → RESOLVED (Technical), IN_PROGRESS → ASSIGNED (Manager)
+- RESOLVED → CLOSED (Employee), RESOLVED → OPEN (Manager)
+- CLOSED → OPEN (Manager)
 
-### Frontend
-| Technology | Version | Purpose |
-|------------|---------|---------|
-| Next.js | 16.2.11 | React Framework (App Router) |
-| React | 19.2.4 | UI Library |
-| TypeScript | 5.0 | Type Safety |
-| Tailwind CSS | 4 | Styling |
-| React Hook Form | 7.54.2 | Form Management |
-| Zod | 3.24.1 | Validation |
-| Lucide React | 0.468.0 | Icons |
+Self-registration creates Employees only. Other roles are created by an Admin.
 
-### Backend
-| Technology | Version | Purpose |
-|------------|---------|---------|
-| Prisma | 5.22.0 | ORM |
-| PostgreSQL | 15 | Database |
-| JWT | 9.0.2 | Authentication |
-| bcryptjs | 2.4.3 | Password Hashing |
+## 🔒 Security notes
 
-### Development
-| Technology | Purpose |
-|------------|---------|
-| ESLint | Code Quality |
-| TypeScript | Type Checking |
-| Git | Version Control |
+**What exists**
 
-## 📁 Project Structure
+- Passwords hashed with bcrypt (10 rounds).
+- JWT stored in an `httpOnly`, `sameSite: "lax"` cookie; `secure` is only set in production.
+- Token is verified in middleware (`proxy.ts`) and again in `getSession()`; a deactivated user cannot sign in.
+- Middleware returns a real 404 (rewrite to `/_not-found`) for a role that is not allowed on a route, and a 307 to `/auth/login` when there is no token on a protected route.
+- Input validated with Zod on both client and server.
+- Database access goes through Prisma (SQL injection mitigated).
 
-```
-helpdesk-management-system/
-├── app/
-│   ├── actions/                    # Server Actions
-│   │   ├── auth.ts                # Authentication actions
-│   │   └── tickets.ts             # Ticket CRUD actions
-│   ├── auth/
-│   │   ├── login/
-│   │   │   └── page.tsx           # Login page
-│   │   └── register/
-│   │       └── page.tsx           # Registration page
-│   ├── dashboard/
-│   │   └── page.tsx               # Dashboard with stats
-│   ├── tickets/
-│   │   ├── new/
-│   │   │   └── page.tsx           # Ticket creation
-│   │   ├── [id]/
-│   │   │   └── page.tsx           # Ticket details
-│   │   └── page.tsx               # Ticket list with filters
-│   ├── layout.tsx                 # Root layout
-│   ├── page.tsx                   # Home page
-│   └── globals.css                # Global styles
-├── components/                  
-│   ├── tickets/                   # Ticket-specific components
-│   └── dashboard/                 # Dashboard components
-├── lib/
-│   ├── validations/               # Zod schemas
-│   │   └── ticket.ts              # Ticket validation
-│   └── utils/                     # Utility functions
-├── prisma/
-│   ├── schema.prisma              # Database schema
-│   └── seed.ts                    # Seed script
-├── types/
-│   └── index.ts                   # TypeScript types
-├── hooks/                         # Custom React hooks
-├── context/                       # React context providers
-├── public/                        # Static assets
-├── middleware.ts                  # Auth middleware
-├── prisma.config.ts               # Prisma configuration
-├── .env.example                   # Environment variables
-├── next.config.ts                 # Next.js configuration
-├── tailwind.config.ts             # Tailwind configuration
-├── postcss.config.mjs             # PostCSS configuration
-├── package.json                   # Dependencies
-├── tsconfig.json                  # TypeScript configuration
-└── README.md                      # Documentation
-```
+**Known limits (honest, current state)**
 
-## 🚀 Getting Started
+- JWT cannot be revoked until it expires. A deactivated user is blocked because `getSession()` checks `isActive` in the database on every request, but a valid token still exists until it expires.
+- Login throttling is per email (5 failed attempts in 15 minutes), stored in `AuditLog`.
+- No Content-Security-Policy header is set.
+- No rate limiting beyond the login email throttle.
+
+## 🚀 Local setup
 
 ### Prerequisites
 
-Before you begin, ensure you have:
+- **Node.js** 18 or higher
+- **PostgreSQL** 15 and **pgAdmin** (recommended for viewing data) — or any PostgreSQL client. No Docker setup is provided.
 
-- **Node.js** 18.0 or higher
-- **PostgreSQL** 15.0 or higher
-- **npm** or **yarn** package manager
-- **Git** for version control
+### Step-by-step
 
-### Step-by-Step Installation
-
-1. **Clone the repository**
+1. Clone and install
 
 ```bash
-git clone https://github.com/TsegayIS122123/helpdesk-management-system.git
+git clone <repo-url>
 cd helpdesk-management-system
-```
-
-2. **Install dependencies**
-
-```bash
 npm install
 ```
 
-3. **Configure environment variables**
+2. Configure environment
 
 ```bash
 cp .env.example .env
 ```
 
-Edit `.env` with your database credentials:
+Edit `.env`. The defaults use a local PostgreSQL database `helpdesk` on `localhost:5432` with user `postgres` and password `password`. `DIRECT_URL` is the same as `DATABASE_URL` locally; in production use the non-pooled connection string for Prisma migrations and CLI.
 
-```env
-DATABASE_URL="postgresql://postgres:password@localhost:5432/helpdesk"
-JWT_SECRET="your-super-secret-jwt-key-change-this"
-```
-
-4. **Set up the database**
+3. Create the database and migrate
 
 ```bash
-# Generate Prisma Client
-npm run db:generate
-
-# Push schema to database
-npm run db:push
-
-# Seed the database with sample data
-npm run db:seed
-
-# Open Prisma Studio to view data (optional)
-npm run db:studio
+npx prisma migrate dev --name init
 ```
 
-5. **Run the development server**
+If you prefer a push-only setup (no migration history):
+
+```bash
+npx prisma db push
+```
+
+4. Create the admin account
+
+```bash
+npm run admin:create
+```
+
+This prompts for the admin email and password (or uses `ADMIN_EMAIL`/`ADMIN_PASSWORD` from `.env`) and writes a hashed password.
+
+5. Seed demo data (optional)
+
+```bash
+npm run db:seed
+```
+
+This adds demo users (manager1/manager2, tech1–3, emp1–3, all with password `password123`) and sample categories. manager1 is on all categories; manager2 on HR and Other; technical users on IT and Facilities.
+
+6. Run the development server
 
 ```bash
 npm run dev
 ```
 
-6. **Open your browser**
+Open [http://localhost:3000](http://localhost:3000).
 
-Navigate to [http://localhost:3000](http://localhost:3000)
-
-### Default Credentials
+### Default credentials
 
 | Role | Email | Password |
 |------|-------|----------|
-| 👔 Manager | manager1@company.com | password123 |
-| 👔 Manager | manager2@company.com | password123 |
-| 🔧 Technical | tech1@company.com | password123 |
-| 🔧 Technical | tech2@company.com | password123 |
-| 🔧 Technical | tech3@company.com | password123 |
-| 👤 Employee | emp1@company.com | password123 |
-| 👤 Employee | emp2@company.com | password123 |
-| 👤 Employee | emp3@company.com | password123 |
+| Admin | admin@company.com | set by `npm run admin:create` |
+| Manager | manager1@company.com | password123 |
+| Manager | manager2@company.com | password123 |
+| Technical | tech1@company.com | password123 |
+| Technical | tech2@company.com | password123 |
+| Technical | tech3@company.com | password123 |
+| Employee | emp1@company.com | password123 |
+| Employee | emp2@company.com | password123 |
+| Employee | emp3@company.com | password123 |
 
-## 🔐 Authentication & Authorization
+## 📜 Scripts
 
-### User Roles
+| Script | Purpose |
+|--------|--------|
+| `npm run dev` | Start the development server |
+| `npm run build` | Build for production |
+| `npm run start` | Start the production server |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript (no emit) |
+| `npm test` | Vitest |
+| `npm run db:push` | Push schema to the database |
+| `npm run db:generate` | Generate Prisma Client |
+| `npm run db:seed` | Seed demo data (`tsx prisma/seed.ts`) |
+| `npm run db:studio` | Open Prisma Studio |
+| `npm run admin:create` | Create the admin account (`tsx prisma/create-admin.ts`) |
 
-#### 👔 Manager
-- **Permissions:** Full system access
-  - View all tickets across the organization
-  - Assign tickets to technical employees
-  - Change ticket priority and status
-  - View team workload and performance
-  - Reopen and close tickets
+`postinstall` runs `prisma generate` automatically.
 
-#### 🔧 Technical Employee
-- **Permissions:** Assigned ticket management
-  - View tickets assigned to them
-  - Update ticket status (In Progress → Resolved)
-  - Add comments and updates
-  - Resolve tickets with notes
+## 🧪 Testing
 
-#### 👤 Employee
-- **Permissions:** Personal ticket management
-  - Create new tickets
-  - View own submitted tickets
-  - Confirm resolution and close tickets
-
-### Permission Matrix
-
-| Action | Manager | Technical | Employee |
-|--------|---------|-----------|----------|
-| View all tickets | ✅ | ❌ | ❌ |
-| View assigned tickets | ✅ | ✅ | ❌ |
-| View own tickets | ✅ | ✅ | ✅ |
-| Create ticket | ✅ | ❌ | ✅ |
-| Assign ticket | ✅ | ❌ | ❌ |
-| Update status | ✅ | ✅* | ❌ |
-| Add comments | ✅ | ✅ | ✅** |
-| Resolve ticket | ✅ | ✅ | ❌ |
-| Confirm resolution | ✅ | ❌ | ✅ |
-| Change priority | ✅ | ❌ | ❌ |
-
-\* Technical can only update assigned tickets  
-\*\* Employee can only comment on own tickets
-
-## 🎫 Ticket Workflow
-
-### Status Transitions
-
-| Current Status | Can Change To | Allowed By |
-|----------------|---------------|------------|
-| Open | Assigned | Manager |
-| Open | Closed | Manager |
-| Assigned | In Progress | Technical Employee |
-| Assigned | Open | Manager |
-| In Progress | Resolved | Technical Employee |
-| In Progress | Assigned | Manager |
-| Resolved | Closed | Employee |
-| Resolved | Open | Manager |
-| Closed | Open | Manager |
-
-### Complete Workflow Example
-
-```mermaid
-sequenceDiagram
-    participant E as Employee
-    participant M as Manager
-    participant T as Technical
-    participant S as System
-    
-    E->>S: 1. Create Ticket (Open)
-    S-->>E: Ticket Created
-    Note over S: Status: Open
-    
-    M->>S: 2. View Tickets
-    S-->>M: All Tickets
-    
-    M->>S: 3. Assign Ticket
-    S-->>T: Ticket Assigned
-    Note over S: Status: Assigned
-    
-    T->>S: 4. Start Working
-    Note over S: Status: In Progress
-    
-    T->>S: 5. Add Comment
-    S-->>E: Update Notification
-    
-    T->>S: 6. Resolve Ticket
-    Note over S: Status: Resolved
-    
-    S-->>E: Ticket Resolved
-    
-    E->>S: 7. Confirm Resolution
-    Note over S: Status: Closed
-```
-
-
-## 📝 Development Guidelines
-
-### Code Quality
-- **TypeScript:** Strict typing everywhere
-- **ESLint:** Consistent code style
-- **Comments:** Document complex logic
-- **Error Handling:** Proper try-catch blocks
-
-### Git Workflow
 ```bash
-# Feature branch
-git checkout -b feature/description
-
-# Conventional commits
-git commit -m "feat(auth): implement JWT authentication"
-git commit -m "fix(ticket): resolve status transition bug"
-git commit -m "docs(readme): update installation guide"
-
-# Push and create PR
-git push origin feature/description
+npm test
 ```
 
-### Performance Best Practices
-- **Server Components** for data fetching
-- **Optimize database queries** with Prisma
-- **Lazy load** heavy components
-- **Image optimization** with Next.js Image
-- **Proper caching** strategies
+Runs Vitest. Current suites:
 
-## 🎯 Design Decisions
+- `lib/auth/permissions.test.ts` — permission and visibility functions.
+- `lib/auth/throttle.test.ts` — login lockout logic (`isLockedOut`, window).
 
-### Why Server Actions Instead of API Routes?
-- Direct database access without HTTP overhead
-- Better type safety
-- Simplified error handling
-- Automatic revalidation
-- Assessment requirement
+## 🌐 Deployment overview
 
-### Why Prisma ORM?
-- Type-safe database queries
-- Automatic migrations
-- Excellent developer experience
-- Strong TypeScript support
+1. Set production environment variables (`DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ALLOW_SELF_REGISTRATION`).
+2. Run `npx prisma migrate deploy` (or `prisma db push`) against the production database.
+3. Create the admin with `npm run admin:create` (or provision via your deployment).
+4. Build and start: `npm run build && npm run start`.
+5. Point a reverse proxy / platform to the Node server (health check at `/api/health`).
 
-### Why JWT with Cookies?
-- Stateless authentication
-- HTTP-only cookies for security
-- Simple implementation
-- Assessment requirement
+## 🔮 Roadmap (planned)
 
-### Why Zod Validation?
-- Client/server validation sharing
-- Type inference
-- Runtime validation
-- Excellent error messages
+- Phase 7: AI triage — classification/suggestions via a separate AI service. **Planned, not built.**
+- Phase 8: Similar tickets.
+- Phase 9: Knowledge-base assistant.
+- Phase 10: Summaries, insights, real-time.
 
-## 🔒 Security Considerations
-
-- **JWT tokens** stored in HTTP-only cookies
-- **Password hashing** with bcrypt (10 rounds)
-- **Input validation** on both client and server
-- **SQL injection** prevention via Prisma
-- **CSRF protection** through Server Actions
-- **Role-based middleware** for route protection
-- **Environment variables** for secrets
-
-## 🔮 Future Improvements
-
-- **Real-time notifications** with WebSockets
-- **Email notifications** for ticket updates
-- **Advanced analytics** dashboard
-- **File attachments** for tickets
-- **SLA management** for ticket priorities
-- **SSO integration** (Google/GitHub)
-- **API documentation** with Swagger
-- **Unit and integration tests**
+No AI feature is active yet and no ticket data is sent to any AI provider.
 
 ## 🙏 Acknowledgments
 
-### Axis Connect
-This project was developed as part of the **Internship Challenge** at **Axis Connect**.
-
-I would like to express my sincere gratitude to:
-- The **Axis Connect Engineering Team** for this opportunity
-- The **Technical Reviewers** who will evaluate this project
-- **All mentors and developers** who made this learning journey possible
-
-### Technologies & Open Source
-- Next.js team for the amazing framework
-- Prisma team for the excellent ORM
-- All contributors and testers
+This project was developed for an internship challenge.
 
 ## 📞 Contact
 
-### Tsegay Assefa
-- **Email**: [tsegayassefa27@gmail.com](mailto:tsegayassefa27@gmail.com)
-- **GitHub**: [TsegayIS122123](https://github.com/TsegayIS122123)
-- **LinkedIn**: [Tsegay Assefa](https://www.linkedin.com/in/tsegay-assefa-95a397336/)
+- **Email**: tsegayassefa27@gmail.com
+- **GitHub**: TsegayIS122123
+- **LinkedIn**: Tsegay Assefa
 
 ---
 
-**Built with ❤️ by Tsegay Assefa for Axis Connect**
-
-> "Building the future of technology together" 🚀
-```
+**Built by Tsegay Assefa.**

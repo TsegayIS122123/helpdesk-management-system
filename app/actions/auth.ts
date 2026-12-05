@@ -8,6 +8,8 @@ import { prisma } from '@/lib/prisma';
 import { env } from '@/lib/env';
 import { getSession, type SessionUser } from '@/lib/auth/session';
 import { COOKIE_NAME, COOKIE_MAX_AGE, signToken } from '@/lib/auth/token';
+import { isLockedOut, loginFailureWindowStart } from '@/lib/auth/throttle';
+import { writeAudit } from '@/lib/audit';
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -19,6 +21,29 @@ const registerSchema = z.object({
   email: z.string().email('Invalid email address'),
   password: z.string().min(8, 'Password must be at least 8 characters'),
 });
+
+const INVALID_CREDENTIALS = 'Invalid email or password';
+const LOCKED_OUT = 'Too many failed attempts. Try again in 15 minutes.';
+
+async function recordFailedLogin(email: string): Promise<void> {
+  await writeAudit({
+    actorId: null,
+    action: 'auth.login_failed',
+    entity: 'Auth',
+    entityId: email,
+  });
+}
+
+async function loginFailureCount(email: string): Promise<number> {
+  return prisma.auditLog.count({
+    where: {
+      action: 'auth.login_failed',
+      entity: 'Auth',
+      entityId: email,
+      createdAt: { gte: loginFailureWindowStart() },
+    },
+  });
+}
 
 async function setSessionCookie(payload: {
   id: string;
@@ -47,12 +72,17 @@ export async function loginAction(
   });
 
   if (!parsed.success) {
-    return { error: 'Invalid email or password' };
+    return { error: INVALID_CREDENTIALS };
   }
 
   const { email, password } = parsed.data;
 
   try {
+    const failedCount = await loginFailureCount(email);
+    if (isLockedOut(failedCount)) {
+      return { error: LOCKED_OUT };
+    }
+
     const user = await prisma.user.findUnique({
       where: { email },
       select: {
@@ -65,12 +95,14 @@ export async function loginAction(
     });
 
     if (!user || !user.isActive) {
-      return { error: 'Invalid email or password' };
+      await recordFailedLogin(email);
+      return { error: INVALID_CREDENTIALS };
     }
 
     const valid = await bcrypt.compare(password, user.password);
     if (!valid) {
-      return { error: 'Invalid email or password' };
+      await recordFailedLogin(email);
+      return { error: INVALID_CREDENTIALS };
     }
 
     await setSessionCookie({ id: user.id, email: user.email, role: user.role });

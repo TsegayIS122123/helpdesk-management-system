@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="IntelliDesk">
+  <rect width="64" height="64" rx="14" fill="#123b2d" />
+  <path
+    d="M32 14c-7 7-11 12-11 18a11 11 0 0 0 22 0c0-6-4-11-11-18z"
+    fill="#34d399"
+  />
+  <path d="M32 14c4 6 8 11 11 18a11 11 0 0 1-11-18z" fill="#10b981" />
+  <circle cx="32" cy="46" r="6" fill="#34d399" />
+</svg>
