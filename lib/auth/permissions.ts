@@ -97,3 +97,34 @@ export function allowedNextStatuses(actor: Actor, ticket: TicketRef): Status[] {
 export function canTransition(actor: Actor, ticket: TicketRef, to: Status): boolean {
   return allowedNextStatuses(actor, ticket).includes(to);
 }
+
+export function canCreateCategory(actor: Actor): boolean {
+  return actor.role === 'ADMIN' || actor.role === 'MANAGER';
+}
+
+export function canEditCategory(actor: Actor, categoryId: string): boolean {
+  if (actor.role === 'ADMIN') return true;
+  return actor.role === 'MANAGER' && isMemberOf(actor, categoryId);
+}
+
+export function canAddMember(
+  actor: Actor,
+  categoryId: string,
+  targetRole: Role,
+): boolean {
+  if (actor.role === 'ADMIN') {
+    return targetRole === 'TECHNICAL' || targetRole === 'MANAGER';
+  }
+  if (actor.role === 'MANAGER') {
+    return targetRole === 'TECHNICAL' && isMemberOf(actor, categoryId);
+  }
+  return false;
+}
+
+export function canRemoveMember(
+  actor: Actor,
+  categoryId: string,
+  targetRole: Role,
+): boolean {
+  return canAddMember(actor, categoryId, targetRole);
+}

@@ -9,6 +9,10 @@ import {
   allowedNextStatuses,
   canTransition,
   ticketVisibilityWhere,
+  canCreateCategory,
+  canEditCategory,
+  canAddMember,
+  canRemoveMember,
   type Actor,
   type Assignee,
   type TicketRef,
@@ -180,5 +184,76 @@ describe('ticketVisibilityWhere', () => {
       OR: [{ categoryId: { in: [IT] } }, { createdById: 'm1' }],
     });
     expect(ticketVisibilityWhere(admin)).toEqual({ id: { in: [] } });
+  });
+});
+
+describe('canCreateCategory', () => {
+  it('allows admins and managers', () => {
+    expect(canCreateCategory(admin)).toBe(true);
+    expect(canCreateCategory(managerIT)).toBe(true);
+    expect(canCreateCategory(managerHR)).toBe(true);
+  });
+
+  it('denies technicians and employees', () => {
+    expect(canCreateCategory(tech)).toBe(false);
+    expect(canCreateCategory(employee)).toBe(false);
+  });
+});
+
+describe('canEditCategory', () => {
+  it('lets an admin edit any category', () => {
+    expect(canEditCategory(admin, IT)).toBe(true);
+    expect(canEditCategory(admin, HR)).toBe(true);
+  });
+
+  it('lets a manager edit only categories they belong to', () => {
+    expect(canEditCategory(managerIT, IT)).toBe(true);
+    expect(canEditCategory(managerIT, HR)).toBe(false);
+  });
+
+  it('denies technicians and employees', () => {
+    expect(canEditCategory(tech, IT)).toBe(false);
+    expect(canEditCategory(employee, IT)).toBe(false);
+  });
+});
+
+describe('canAddMember', () => {
+  it('lets an admin add technicians and managers only', () => {
+    expect(canAddMember(admin, IT, 'TECHNICAL')).toBe(true);
+    expect(canAddMember(admin, IT, 'MANAGER')).toBe(true);
+    expect(canAddMember(admin, IT, 'EMPLOYEE')).toBe(false);
+    expect(canAddMember(admin, IT, 'ADMIN')).toBe(false);
+  });
+
+  it('lets a manager add only technicians to their own categories', () => {
+    expect(canAddMember(managerIT, IT, 'TECHNICAL')).toBe(true);
+    expect(canAddMember(managerIT, HR, 'TECHNICAL')).toBe(false);
+    expect(canAddMember(managerIT, IT, 'MANAGER')).toBe(false);
+    expect(canAddMember(managerIT, IT, 'EMPLOYEE')).toBe(false);
+  });
+
+  it('denies technicians and employees', () => {
+    expect(canAddMember(tech, IT, 'TECHNICAL')).toBe(false);
+    expect(canAddMember(employee, IT, 'TECHNICAL')).toBe(false);
+  });
+});
+
+describe('canRemoveMember', () => {
+  it('mirrors canAddMember for admins', () => {
+    expect(canRemoveMember(admin, IT, 'TECHNICAL')).toBe(true);
+    expect(canRemoveMember(admin, IT, 'MANAGER')).toBe(true);
+    expect(canRemoveMember(admin, IT, 'EMPLOYEE')).toBe(false);
+    expect(canRemoveMember(admin, IT, 'ADMIN')).toBe(false);
+  });
+
+  it('mirrors canAddMember for managers', () => {
+    expect(canRemoveMember(managerIT, IT, 'TECHNICAL')).toBe(true);
+    expect(canRemoveMember(managerIT, HR, 'TECHNICAL')).toBe(false);
+    expect(canRemoveMember(managerIT, IT, 'MANAGER')).toBe(false);
+  });
+
+  it('denies technicians and employees', () => {
+    expect(canRemoveMember(tech, IT, 'TECHNICAL')).toBe(false);
+    expect(canRemoveMember(employee, IT, 'TECHNICAL')).toBe(false);
   });
 });
