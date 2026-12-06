@@ -13,7 +13,7 @@ import {
   ScrollText,
   MessageSquare,
   Settings,
-  PlusCircle,
+  Plus,
   LogOut,
 } from 'lucide-react';
 import { Logo } from '@/components/ui/Logo';
@@ -50,7 +50,7 @@ function navItemsForRole(role: AppShellProps['user']['role']): NavItem[] {
       { href: '/tickets', label: 'Tickets', icon: Ticket },
       { href: '/team', label: 'Team workload', icon: Users },
       { href: '/categories', label: 'Categories', icon: FolderOpen },
-      { href: '/tickets/new', label: 'New ticket', icon: PlusCircle },
+      { href: '/tickets/new', label: 'New ticket', icon: Plus },
     ];
   }
   if (role === 'TECHNICAL') {
@@ -62,12 +62,18 @@ function navItemsForRole(role: AppShellProps['user']['role']): NavItem[] {
   return [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/tickets', label: 'My tickets', icon: Ticket },
-    { href: '/tickets/new', label: 'New ticket', icon: PlusCircle },
+    { href: '/tickets/new', label: 'New ticket', icon: Plus },
   ];
 }
 
 function isActive(pathname: string, href: string) {
   if (href === '/dashboard') return pathname === '/dashboard';
+  if (href === '/tickets') {
+    return (
+      pathname === '/tickets' ||
+      (pathname.startsWith('/tickets/') && !pathname.startsWith('/tickets/new'))
+    );
+  }
   return pathname.startsWith(href);
 }
 

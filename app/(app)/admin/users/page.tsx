@@ -9,11 +9,11 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Button, buttonClasses } from '@/components/ui/Button';
+import { FilterBar } from '@/components/ui/FilterBar';
+import { buttonClasses } from '@/components/ui/Button';
 import { CreateUserForm } from '@/components/admin/CreateUserForm';
 import { UserRowActions } from '@/components/admin/UserRowActions';
 import { roleLabels } from '@/lib/labels';
-import UserFilters from '@/components/admin/UserFilters';
 
 export const metadata: Metadata = {
   title: 'Users',
@@ -29,6 +29,12 @@ const roleStyles: Record<Role, string> = {
   TECHNICAL: 'bg-brand-50 text-brand-700',
   EMPLOYEE: 'bg-gray-100 text-gray-700',
 };
+
+const ROLE_OPTIONS = ROLES.map((role) => ({ value: role, label: roleLabels[role] }));
+const STATUS_OPTIONS = [
+  { value: 'active', label: 'Active' },
+  { value: 'inactive', label: 'Inactive' },
+];
 
 interface AdminUsersPageProps {
   searchParams: Promise<{
@@ -108,7 +114,26 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
         description={`${countLabel} in the workspace. Search, filter, and manage accounts.`}
       />
 
-              <UserFilters current={{ q, role, status }} basePath="/admin/users" />
+      <FilterBar
+        ariaLabel="Filter users"
+        fields={[
+          { type: 'search', name: 'q', label: 'Search', placeholder: 'Name or email' },
+          {
+            type: 'select',
+            name: 'role',
+            label: 'Role',
+            options: ROLE_OPTIONS,
+            allLabel: 'All roles',
+          },
+          {
+            type: 'select',
+            name: 'status',
+            label: 'Status',
+            options: STATUS_OPTIONS,
+            allLabel: 'All statuses',
+          },
+        ]}
+      />
 
       <Card className="p-5">
         <div className="mb-4">
@@ -208,7 +233,7 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
             aria-label="Pagination"
             className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-4 py-3"
           >
-            <p className="text-sm text-gray-500">
+            <p aria-live="polite" className="text-sm text-gray-500">
               Showing {from}–{to} of {countLabel}
             </p>
             <div className="flex items-center gap-2">

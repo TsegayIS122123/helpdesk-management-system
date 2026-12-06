@@ -14,13 +14,14 @@ import {
   Columns3,
   X,
 } from 'lucide-react';
-import TicketFilters from '@/components/tickets/TicketFilters';
+import { FilterBar, type FilterField } from '@/components/ui/FilterBar';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { buttonClasses } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { StatusBadge, PriorityBadge } from '@/components/ui/Badge';
 import {
   priorityLabels,
+  priorityOrder,
   statusChartColors,
   statusLabels,
   statusOrder,
@@ -39,6 +40,13 @@ const BOARD_LIMIT = 60;
 
 const validStatus = new Set<Status>(statusOrder);
 const validPriority = new Set<Priority>(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
+
+const SORT_OPTIONS = [
+  { value: 'newest', label: 'Newest first' },
+  { value: 'oldest', label: 'Oldest first' },
+  { value: 'priority', label: 'Priority' },
+  { value: 'updated', label: 'Recently updated' },
+];
 
 interface TicketsPageProps {
   searchParams: Promise<{
@@ -150,6 +158,57 @@ export default async function TicketsPage({ searchParams }: TicketsPageProps) {
         ? `${countLabel} match your filters`
         : `${countLabel} you have submitted`;
 
+  const filterFields: FilterField[] = [
+    {
+      type: 'search',
+      name: 'q',
+      label: 'Search',
+      placeholder: 'Title or description',
+    },
+    {
+      type: 'select',
+      name: 'status',
+      label: 'Status',
+      options: statusOrder.map((item) => ({ value: item, label: statusLabels[item] })),
+      allLabel: 'All statuses',
+    },
+    {
+      type: 'select',
+      name: 'priority',
+      label: 'Priority',
+      options: priorityOrder.map((item) => ({ value: item, label: priorityLabels[item] })),
+      allLabel: 'All priorities',
+    },
+    {
+      type: 'select',
+      name: 'category',
+      label: 'Category',
+      options: categories.map((item) => ({ value: item.slug, label: item.name })),
+      allLabel: 'All categories',
+    },
+    ...(isManager
+      ? [
+          {
+            type: 'select' as const,
+            name: 'assignee',
+            label: 'Assignee',
+            options: [
+              { value: 'unassigned', label: 'Unassigned' },
+              ...technicians.map((item) => ({ value: item.id, label: item.name })),
+            ],
+            allLabel: 'All assignees',
+          },
+        ]
+      : []),
+    {
+      type: 'select',
+      name: 'sort',
+      label: 'Sort by',
+      options: SORT_OPTIONS,
+      allLabel: 'Default (newest first)',
+    },
+  ];
+
   const baseQuery = { ...current };
 
   return (
@@ -193,20 +252,7 @@ export default async function TicketsPage({ searchParams }: TicketsPageProps) {
         }
       />
 
-      <TicketFilters
-        current={{
-          q: search,
-          status,
-          priority,
-          category,
-          assignee: isManager ? assignee : undefined,
-          sort: activeSort,
-          view: view === 'board' ? 'board' : undefined,
-        }}
-        categories={categories}
-        technicians={technicians}
-        showAssignee={isManager}
-      />
+      <FilterBar ariaLabel="Filter tickets" fields={filterFields} />
 
       {chips.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
@@ -325,7 +371,7 @@ export default async function TicketsPage({ searchParams }: TicketsPageProps) {
             })}
           </div>
           {total > BOARD_LIMIT && (
-            <p className="text-center text-sm text-gray-500">
+            <p aria-live="polite" className="text-center text-sm text-gray-500">
               Showing the first {BOARD_LIMIT} of {countLabel}. Narrow your filters to see more.
             </p>
           )}
@@ -429,7 +475,7 @@ export default async function TicketsPage({ searchParams }: TicketsPageProps) {
               aria-label="Pagination"
               className="flex items-center justify-between border-t border-gray-200 pt-4"
             >
-              <p className="text-sm text-gray-500">
+              <p aria-live="polite" className="text-sm text-gray-500">
                 Page {currentPage} of {totalPages} · {countLabel}
               </p>
               <div className="flex items-center gap-2">

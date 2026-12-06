@@ -110,7 +110,7 @@ export default async function AdminMessagesPage({ searchParams }: AdminMessagesP
             aria-label="Pagination"
             className="flex flex-wrap items-center justify-between gap-3"
           >
-            <p className="text-sm text-gray-500">
+            <p aria-live="polite" className="text-sm text-gray-500">
               Showing {from}–{to} of {countLabel}
             </p>
             <div className="flex items-center gap-2">

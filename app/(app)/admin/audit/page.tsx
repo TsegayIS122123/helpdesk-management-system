@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ChevronLeft, ChevronRight, ScrollText, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ScrollText } from 'lucide-react';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { requireRole } from '@/lib/auth/session';
@@ -10,8 +10,8 @@ import { formatDate, timeAgo } from '@/lib/utils/helpers';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Field, Input, Select } from '@/components/ui/Field';
-import { Button, buttonClasses } from '@/components/ui/Button';
+import { FilterBar } from '@/components/ui/FilterBar';
+import { buttonClasses } from '@/components/ui/Button';
 
 export const metadata: Metadata = {
   title: 'Audit log',
@@ -99,57 +99,24 @@ export default async function AdminAuditPage({ searchParams }: AdminAuditPagePro
         description={`${countLabel} recorded. Filter by action or the person who made the change.`}
       />
 
-      <form
-        method="get"
-        action="/admin/audit"
-        className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
-      >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field id="action" label="Action">
-            <Select id="action" name="action" defaultValue={action ?? ''}>
-              <option value="">All actions</option>
-              {actionOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          <Field id="actor" label="Actor name">
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-                aria-hidden="true"
-              />
-              <Input
-                id="actor"
-                name="actor"
-                type="search"
-                defaultValue={actor ?? ''}
-                placeholder="Search by name"
-                className="pl-9"
-              />
-            </div>
-          </Field>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-gray-500">
-            Records are read-only and shown newest first.
-          </p>
-          <div className="flex items-center gap-2">
-            {hasFilters && (
-              <Link href="/admin/audit" className={buttonClasses({ variant: 'secondary', size: 'sm' })}>
-                Clear filters
-              </Link>
-            )}
-            <Button type="submit" size="sm">
-              Apply filters
-            </Button>
-          </div>
-        </div>
-      </form>
+      <FilterBar
+        ariaLabel="Filter audit log"
+        fields={[
+          {
+            type: 'select',
+            name: 'action',
+            label: 'Action',
+            options: actionOptions,
+            allLabel: 'All actions',
+          },
+          {
+            type: 'search',
+            name: 'actor',
+            label: 'Actor name',
+            placeholder: 'Search by name',
+          },
+        ]}
+      />
 
       {entries.length === 0 ? (
         <EmptyState
@@ -239,7 +206,7 @@ export default async function AdminAuditPage({ searchParams }: AdminAuditPagePro
             aria-label="Pagination"
             className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-4 py-3"
           >
-            <p className="text-sm text-gray-500">
+            <p aria-live="polite" className="text-sm text-gray-500">
               Showing {from}–{to} of {countLabel}
             </p>
             <div className="flex items-center gap-2">
