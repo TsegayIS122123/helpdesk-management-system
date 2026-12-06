@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Search, UserPlus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, UserPlus } from 'lucide-react';
 import type { Prisma, Role } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { requireRole } from '@/lib/auth/session';
@@ -9,11 +9,11 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Field, Input, Select } from '@/components/ui/Field';
 import { Button, buttonClasses } from '@/components/ui/Button';
 import { CreateUserForm } from '@/components/admin/CreateUserForm';
 import { UserRowActions } from '@/components/admin/UserRowActions';
 import { roleLabels } from '@/lib/labels';
+import UserFilters from '@/components/admin/UserFilters';
 
 export const metadata: Metadata = {
   title: 'Users',
@@ -108,65 +108,7 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
         description={`${countLabel} in the workspace. Search, filter, and manage accounts.`}
       />
 
-      <form
-        method="get"
-        action="/admin/users"
-        className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
-      >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="sm:col-span-2">
-            <Field id="q" label="Search">
-              <div className="relative">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-                  aria-hidden="true"
-                />
-                <Input
-                  id="q"
-                  name="q"
-                  type="search"
-                  defaultValue={q ?? ''}
-                  placeholder="Name or email"
-                  className="pl-9"
-                />
-              </div>
-            </Field>
-          </div>
-
-          <Field id="role" label="Role">
-            <Select id="role" name="role" defaultValue={role ?? ''}>
-              <option value="">All roles</option>
-              {ROLES.map((option) => (
-                <option key={option} value={option}>
-                  {roleLabels[option]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          <Field id="status" label="Status">
-            <Select id="status" name="status" defaultValue={status ?? ''}>
-              <option value="">All statuses</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </Select>
-          </Field>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-gray-500">Search by name or email, then select Apply.</p>
-          <div className="flex items-center gap-2">
-            {hasFilters && (
-              <Link href="/admin/users" className={buttonClasses({ variant: 'secondary', size: 'sm' })}>
-                Clear filters
-              </Link>
-            )}
-            <Button type="submit" size="sm">
-              Apply filters
-            </Button>
-          </div>
-        </div>
-      </form>
+              <UserFilters current={{ q, role, status }} basePath="/admin/users" />
 
       <Card className="p-5">
         <div className="mb-4">
